@@ -1,0 +1,43 @@
+{
+  "name": "quotering",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,worker,web -c blue,magenta,green \"npm run dev -w @quotering/api\" \"npm run dev -w @quotering/worker\" \"npm run dev -w @quotering/web\"",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit -p . && npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build --workspaces --if-present",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "db:setup": "tsx scripts/db-setup.ts",
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "db:generate": "npm run generate -w @quotering/db",
+    "db:check": "npm run check -w @quotering/db"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "globals": "^17.0.0",
+    "pg": "^8.23.1",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

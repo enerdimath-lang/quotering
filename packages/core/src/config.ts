@@ -1,0 +1,71 @@
+import { z } from 'zod';
+
+const postgresUrl = z
+  .string()
+  .min(1)
+  .refine((value) => /^postgres(ql)?:\/\//.test(value), 'must be a postgres:// connection string');
+
+const csv = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean),
+  );
+
+/** Every environment variable the API and worker read. Nothing else may read `process.env`. */
+export const configSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  API_HOST: z.string().min(1).default('127.0.0.1'),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  /** Origin of the web app. The only origin allowed by CORS and by the CSRF check. */
+  WEB_ORIGIN: z.url().default('http://localhost:5173'),
+  /** Extra origins allowed to call the API, comma separated. Usually empty. */
+  EXTRA_ALLOWED_ORIGINS: csv,
+  /** Application role connection. Must not be a superuser: row-level security depends on it. */
+  DATABASE_URL: postgresUrl,
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
+  /** Requests allowed per client per minute before the API answers 429. */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
+  /** Number of proxies in front of the API whose forwarded headers are trusted. 0 for none. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+});
+
+export type AppConfig = z.infer<typeof configSchema>;
+
+export class ConfigError extends Error {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(`Invalid configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    this.name = 'ConfigError';
+    this.problems = problems;
+  }
+}
+
+/**
+ * Validates the environment. On failure the error names each variable and what is wrong with it,
+ * and never includes a value, so it is safe to print at start-up.
+ */
+export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+  const result = configSchema.safeParse(env);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => {
+      const name = issue.path.join('.') || '(root)';
+      const missing = issue.code === 'invalid_type' && env[name] === undefined;
+      return missing ? `${name} is required` : `${name} ${issue.message}`;
+    });
+    throw new ConfigError(problems);
+  }
+  const config = result.data;
+  if (config.NODE_ENV === 'production' && !config.WEB_ORIGIN.startsWith('https://')) {
+    throw new ConfigError(['WEB_ORIGIN must use https in production']);
+  }
+  return config;
+}
+
+export function allowedOrigins(config: AppConfig): string[] {
+  return [...new Set([config.WEB_ORIGIN, ...config.EXTRA_ALLOWED_ORIGINS])];
+}

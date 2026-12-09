@@ -5,230 +5,230 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## ON: business onboarding and configuration
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| ON-01 | Business registration | 2 | planned | | |
-| ON-02 | Business profile | 3 | planned | | |
-| ON-03 | Industry selection | 3 | planned | | |
-| ON-04 | Service template selection | 3 | planned | | |
-| ON-05 | Service management | 3 | planned | | |
-| ON-06 | Service areas | 3 | planned | | |
-| ON-07 | Business hours | 3 | planned | | |
-| ON-08 | Team management | 3 | planned | | |
-| ON-09 | Pricing configuration | 3 | planned | | Structure in 3, engine in 8 |
-| ON-10 | AI configuration | 3 | planned | | Storage in 3, behaviour in 6 |
-| ON-11 | Emergency configuration | 3 | planned | | |
-| ON-12 | Test mode | 3 | planned | | |
+| ID    | Requirement                | Phase | Status  | Test reference | Notes                        |
+| ----- | -------------------------- | ----- | ------- | -------------- | ---------------------------- |
+| ON-01 | Business registration      | 2     | planned |                |                              |
+| ON-02 | Business profile           | 3     | planned |                |                              |
+| ON-03 | Industry selection         | 3     | planned |                |                              |
+| ON-04 | Service template selection | 3     | planned |                |                              |
+| ON-05 | Service management         | 3     | planned |                |                              |
+| ON-06 | Service areas              | 3     | planned |                |                              |
+| ON-07 | Business hours             | 3     | planned |                |                              |
+| ON-08 | Team management            | 3     | planned |                |                              |
+| ON-09 | Pricing configuration      | 3     | planned |                | Structure in 3, engine in 8  |
+| ON-10 | AI configuration           | 3     | planned |                | Storage in 3, behaviour in 6 |
+| ON-11 | Emergency configuration    | 3     | planned |                |                              |
+| ON-12 | Test mode                  | 3     | planned |                |                              |
 
 ## LC: universal lead capture
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| LC-01 | Incoming call capture | 5 | planned | | |
-| LC-02 | Missed-call detection | 5 | planned | | |
-| LC-03 | After-hours capture | 5 | planned | | |
-| LC-04 | Voicemail capture and transcription | 5 | planned | | Recording capture in 5; transcription where the provider supports it |
-| LC-05 | Website form capture | 4 | planned | | |
-| LC-06 | Website chat | 6 | planned | | |
-| LC-07 | Facebook/Instagram Lead Ads | 11 | planned | | Needs Meta app approval |
-| LC-08 | Google lead capture | 11 | planned | | Needs Google approval |
-| LC-09 | SMS capture | 5 | planned | | |
-| LC-10 | WhatsApp capture | 5 | planned | | Behind a flag; needs approved sender |
-| LC-11 | Email capture | 11 | planned | | |
-| LC-12 | Referral lead capture | 4 | planned | | |
-| LC-13 | Lead source tracking | 4 | planned | | |
-| LC-14 | Duplicate lead detection | 4 | planned | | |
-| LC-15 | Unified lead profile | 4 | planned | | |
-| LC-16 | Lead timeline | 4 | planned | | |
+| ID    | Requirement                         | Phase | Status  | Test reference | Notes                                                                |
+| ----- | ----------------------------------- | ----- | ------- | -------------- | -------------------------------------------------------------------- |
+| LC-01 | Incoming call capture               | 5     | planned |                |                                                                      |
+| LC-02 | Missed-call detection               | 5     | planned |                |                                                                      |
+| LC-03 | After-hours capture                 | 5     | planned |                |                                                                      |
+| LC-04 | Voicemail capture and transcription | 5     | planned |                | Recording capture in 5; transcription where the provider supports it |
+| LC-05 | Website form capture                | 4     | planned |                |                                                                      |
+| LC-06 | Website chat                        | 6     | planned |                |                                                                      |
+| LC-07 | Facebook/Instagram Lead Ads         | 11    | planned |                | Needs Meta app approval                                              |
+| LC-08 | Google lead capture                 | 11    | planned |                | Needs Google approval                                                |
+| LC-09 | SMS capture                         | 5     | planned |                |                                                                      |
+| LC-10 | WhatsApp capture                    | 5     | planned |                | Behind a flag; needs approved sender                                 |
+| LC-11 | Email capture                       | 11    | planned |                |                                                                      |
+| LC-12 | Referral lead capture               | 4     | planned |                |                                                                      |
+| LC-13 | Lead source tracking                | 4     | planned |                |                                                                      |
+| LC-14 | Duplicate lead detection            | 4     | planned |                |                                                                      |
+| LC-15 | Unified lead profile                | 4     | planned |                |                                                                      |
+| LC-16 | Lead timeline                       | 4     | planned |                |                                                                      |
 
 ## MR: missed-call recovery and communication
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| MR-01 | Automatic SMS | 5 | planned | | |
-| MR-02 | WhatsApp follow-up | 5 | planned | | Behind a flag |
-| MR-03 | Existing-number forwarding configuration | 5 | planned | | Carrier steps vary by country |
-| MR-04 | Two-way messaging | 5 | planned | | |
-| MR-05 | Unified inbox | 6 | planned | | |
-| MR-06 | Automatic follow-ups | 6 | planned | | |
-| MR-07 | Smart retry | 5 | planned | | |
-| MR-08 | Customer identification | 5 | planned | | |
-| MR-09 | Conversation history | 6 | planned | | |
-| MR-10 | AI voice callback | 13 | deferred | | Future roadmap |
-| MR-11 | Human takeover | 6 | planned | | |
-| MR-12 | Multilingual communication | 6 | planned | | Configured languages only |
+| ID    | Requirement                              | Phase | Status   | Test reference | Notes                         |
+| ----- | ---------------------------------------- | ----- | -------- | -------------- | ----------------------------- |
+| MR-01 | Automatic SMS                            | 5     | planned  |                |                               |
+| MR-02 | WhatsApp follow-up                       | 5     | planned  |                | Behind a flag                 |
+| MR-03 | Existing-number forwarding configuration | 5     | planned  |                | Carrier steps vary by country |
+| MR-04 | Two-way messaging                        | 5     | planned  |                |                               |
+| MR-05 | Unified inbox                            | 6     | planned  |                |                               |
+| MR-06 | Automatic follow-ups                     | 6     | planned  |                |                               |
+| MR-07 | Smart retry                              | 5     | planned  |                |                               |
+| MR-08 | Customer identification                  | 5     | planned  |                |                               |
+| MR-09 | Conversation history                     | 6     | planned  |                |                               |
+| MR-10 | AI voice callback                        | 13    | deferred |                | Future roadmap                |
+| MR-11 | Human takeover                           | 6     | planned  |                |                               |
+| MR-12 | Multilingual communication               | 6     | planned  |                | Configured languages only     |
 
 ## AI: conversation and qualification
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| AI-01 | Intent detection | 6 | planned | | |
-| AI-02 | Message understanding | 6 | planned | | |
-| AI-03 | Structured data extraction | 6 | planned | | |
-| AI-04 | Dynamic questions | 6 | planned | | |
-| AI-05 | Service identification | 6 | planned | | |
-| AI-06 | Urgency detection | 6 | planned | | |
-| AI-07 | Location verification | 6 | planned | | |
-| AI-08 | Customer type detection | 6 | planned | | |
-| AI-09 | Budget qualification | 6 | planned | | Optional |
-| AI-10 | Customer sentiment indicators | 6 | planned | | |
-| AI-11 | Missing information detection | 6 | planned | | |
-| AI-12 | Conversation summary | 6 | planned | | |
-| AI-13 | Lead classification | 6 | planned | | |
-| AI-14 | Confidence scoring | 6 | planned | | |
-| AI-15 | Human escalation | 6 | planned | | |
+| ID    | Requirement                   | Phase | Status  | Test reference | Notes    |
+| ----- | ----------------------------- | ----- | ------- | -------------- | -------- |
+| AI-01 | Intent detection              | 6     | planned |                |          |
+| AI-02 | Message understanding         | 6     | planned |                |          |
+| AI-03 | Structured data extraction    | 6     | planned |                |          |
+| AI-04 | Dynamic questions             | 6     | planned |                |          |
+| AI-05 | Service identification        | 6     | planned |                |          |
+| AI-06 | Urgency detection             | 6     | planned |                |          |
+| AI-07 | Location verification         | 6     | planned |                |          |
+| AI-08 | Customer type detection       | 6     | planned |                |          |
+| AI-09 | Budget qualification          | 6     | planned |                | Optional |
+| AI-10 | Customer sentiment indicators | 6     | planned |                |          |
+| AI-11 | Missing information detection | 6     | planned |                |          |
+| AI-12 | Conversation summary          | 6     | planned |                |          |
+| AI-13 | Lead classification           | 6     | planned |                |          |
+| AI-14 | Confidence scoring            | 6     | planned |                |          |
+| AI-15 | Human escalation              | 6     | planned |                |          |
 
 ## VI: photo and video intelligence
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| VI-01 | Customer photo upload | 8 | planned | | |
-| VI-02 | Video upload | 8 | planned | | Stored and reviewable; no automated video analysis |
-| VI-03 | Image understanding | 8 | planned | | |
-| VI-04 | Possible visible damage indicators | 8 | planned | | Observations, not diagnosis |
-| VI-05 | Equipment identification | 8 | planned | | Only when visible |
-| VI-06 | Image quality check | 8 | planned | | |
-| VI-07 | Additional photo request | 8 | planned | | |
-| VI-08 | Observation summary | 8 | planned | | |
-| VI-09 | Evidence management | 8 | planned | | |
-| VI-10 | Contractor review | 8 | planned | | |
+| ID    | Requirement                        | Phase | Status  | Test reference | Notes                                              |
+| ----- | ---------------------------------- | ----- | ------- | -------------- | -------------------------------------------------- |
+| VI-01 | Customer photo upload              | 8     | planned |                |                                                    |
+| VI-02 | Video upload                       | 8     | planned |                | Stored and reviewable; no automated video analysis |
+| VI-03 | Image understanding                | 8     | planned |                |                                                    |
+| VI-04 | Possible visible damage indicators | 8     | planned |                | Observations, not diagnosis                        |
+| VI-05 | Equipment identification           | 8     | planned |                | Only when visible                                  |
+| VI-06 | Image quality check                | 8     | planned |                |                                                    |
+| VI-07 | Additional photo request           | 8     | planned |                |                                                    |
+| VI-08 | Observation summary                | 8     | planned |                |                                                    |
+| VI-09 | Evidence management                | 8     | planned |                |                                                    |
+| VI-10 | Contractor review                  | 8     | planned |                |                                                    |
 
 ## PE: pricing and estimation
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| PE-01 | Service pricebook | 8 | planned | | Structure in 3 |
-| PE-02 | Business pricing rules | 8 | planned | | |
-| PE-03 | Location-based pricing | 8 | planned | | |
-| PE-04 | Labor cost rules | 8 | planned | | |
-| PE-05 | Material cost rules | 8 | planned | | |
-| PE-06 | Job complexity rules | 8 | planned | | |
-| PE-07 | Minimum service charges | 8 | planned | | |
-| PE-08 | Deterministic price range | 8 | planned | | |
-| PE-09 | Budget qualification | 8 | planned | | |
-| PE-10 | Quote generation | 8 | planned | | |
-| PE-11 | Quote approval | 8 | planned | | |
-| PE-12 | Quote history | 8 | planned | | |
-| PE-13 | Quote follow-up | 8 | planned | | Campaign form in 11 |
-| PE-14 | Quote acceptance and rejection | 8 | planned | | |
+| ID    | Requirement                    | Phase | Status  | Test reference | Notes               |
+| ----- | ------------------------------ | ----- | ------- | -------------- | ------------------- |
+| PE-01 | Service pricebook              | 8     | planned |                | Structure in 3      |
+| PE-02 | Business pricing rules         | 8     | planned |                |                     |
+| PE-03 | Location-based pricing         | 8     | planned |                |                     |
+| PE-04 | Labor cost rules               | 8     | planned |                |                     |
+| PE-05 | Material cost rules            | 8     | planned |                |                     |
+| PE-06 | Job complexity rules           | 8     | planned |                |                     |
+| PE-07 | Minimum service charges        | 8     | planned |                |                     |
+| PE-08 | Deterministic price range      | 8     | planned |                |                     |
+| PE-09 | Budget qualification           | 8     | planned |                |                     |
+| PE-10 | Quote generation               | 8     | planned |                |                     |
+| PE-11 | Quote approval                 | 8     | planned |                |                     |
+| PE-12 | Quote history                  | 8     | planned |                |                     |
+| PE-13 | Quote follow-up                | 8     | planned |                | Campaign form in 11 |
+| PE-14 | Quote acceptance and rejection | 8     | planned |                |                     |
 
 ## BK: routing, booking and scheduling
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| BK-01 | Calendar integration | 7 | planned | | |
-| BK-02 | Availability checking | 7 | planned | | |
-| BK-03 | Appointment booking | 7 | planned | | |
-| BK-04 | Rescheduling | 7 | planned | | |
-| BK-05 | Cancellation | 7 | planned | | |
-| BK-06 | Technician availability | 7 | planned | | |
-| BK-07 | Service-area validation | 7 | planned | | |
-| BK-08 | Technician skill matching | 7 | planned | | |
-| BK-09 | Job duration rules | 7 | planned | | |
-| BK-10 | Automated reminders | 7 | planned | | |
-| BK-11 | No-show tracking | 7 | planned | | |
-| BK-12 | Emergency routing | 7 | planned | | |
-| BK-13 | Human handoff | 7 | planned | | |
-| BK-14 | Technician pre-visit brief | 7 | planned | | |
-| BK-15 | Booking confirmation | 7 | planned | | |
+| ID    | Requirement                | Phase | Status  | Test reference | Notes |
+| ----- | -------------------------- | ----- | ------- | -------------- | ----- |
+| BK-01 | Calendar integration       | 7     | planned |                |       |
+| BK-02 | Availability checking      | 7     | planned |                |       |
+| BK-03 | Appointment booking        | 7     | planned |                |       |
+| BK-04 | Rescheduling               | 7     | planned |                |       |
+| BK-05 | Cancellation               | 7     | planned |                |       |
+| BK-06 | Technician availability    | 7     | planned |                |       |
+| BK-07 | Service-area validation    | 7     | planned |                |       |
+| BK-08 | Technician skill matching  | 7     | planned |                |       |
+| BK-09 | Job duration rules         | 7     | planned |                |       |
+| BK-10 | Automated reminders        | 7     | planned |                |       |
+| BK-11 | No-show tracking           | 7     | planned |                |       |
+| BK-12 | Emergency routing          | 7     | planned |                |       |
+| BK-13 | Human handoff              | 7     | planned |                |       |
+| BK-14 | Technician pre-visit brief | 7     | planned |                |       |
+| BK-15 | Booking confirmation       | 7     | planned |                |       |
 
 ## IN: CRM/FSM and external integrations
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| IN-01 | Twilio | 5 | planned | | |
-| IN-02 | Jobber | 10 | planned | | First CRM adapter (assumed) |
-| IN-03 | Housecall Pro | after 10 | deferred | | Same adapter interface |
-| IN-04 | Workiz | after 10 | deferred | | Same adapter interface |
-| IN-05 | ServiceTitan | after 10 | deferred | | Needs partner access |
-| IN-06 | Google Calendar | 7 | planned | | |
-| IN-07 | Cal.com | after 7 | deferred | | Same calendar interface |
-| IN-08 | Google Business Profile | 11 | planned | | Only what official APIs allow |
-| IN-09 | Stripe | 11 | planned | | |
-| IN-10 | QuickBooks | after 11 | deferred | | |
-| IN-11 | Meta Lead Ads | 11 | planned | | Behind a flag |
-| IN-12 | Google Ads | 11 | planned | | Behind a flag |
-| IN-13 | Webhooks | 10 | planned | | |
-| IN-14 | Public API | 10 | planned | | |
-| IN-15 | Integration monitoring | 10 | planned | | |
+| ID    | Requirement             | Phase    | Status   | Test reference | Notes                         |
+| ----- | ----------------------- | -------- | -------- | -------------- | ----------------------------- |
+| IN-01 | Twilio                  | 5        | planned  |                |                               |
+| IN-02 | Jobber                  | 10       | planned  |                | First CRM adapter (assumed)   |
+| IN-03 | Housecall Pro           | after 10 | deferred |                | Same adapter interface        |
+| IN-04 | Workiz                  | after 10 | deferred |                | Same adapter interface        |
+| IN-05 | ServiceTitan            | after 10 | deferred |                | Needs partner access          |
+| IN-06 | Google Calendar         | 7        | planned  |                |                               |
+| IN-07 | Cal.com                 | after 7  | deferred |                | Same calendar interface       |
+| IN-08 | Google Business Profile | 11       | planned  |                | Only what official APIs allow |
+| IN-09 | Stripe                  | 11       | planned  |                |                               |
+| IN-10 | QuickBooks              | after 11 | deferred |                |                               |
+| IN-11 | Meta Lead Ads           | 11       | planned  |                | Behind a flag                 |
+| IN-12 | Google Ads              | 11       | planned  |                | Behind a flag                 |
+| IN-13 | Webhooks                | 10       | planned  |                |                               |
+| IN-14 | Public API              | 10       | planned  |                |                               |
+| IN-15 | Integration monitoring  | 10       | planned  |                |                               |
 
 ## MK: marketing, growth and retention
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| MK-01 | UTM tracking | 4 | planned | | |
-| MK-02 | Call source attribution | 11 | planned | | |
-| MK-03 | Meta conversion tracking | 11 | planned | | Behind a flag |
-| MK-04 | Google offline conversions | 11 | planned | | Behind a flag |
-| MK-05 | Lead source reports | 11 | planned | | |
-| MK-06 | Estimate follow-up campaigns | 11 | planned | | |
-| MK-07 | Seasonal campaigns | 11 | planned | | |
-| MK-08 | Customer reactivation | 11 | planned | | |
-| MK-09 | Review requests | 11 | planned | | Sent regardless of sentiment |
-| MK-10 | Google review integration | 11 | planned | | Link-based unless API access is approved |
-| MK-11 | Customer feedback | 11 | planned | | |
-| MK-12 | Marketing performance | 11 | planned | | |
+| ID    | Requirement                  | Phase | Status  | Test reference | Notes                                    |
+| ----- | ---------------------------- | ----- | ------- | -------------- | ---------------------------------------- |
+| MK-01 | UTM tracking                 | 4     | planned |                |                                          |
+| MK-02 | Call source attribution      | 11    | planned |                |                                          |
+| MK-03 | Meta conversion tracking     | 11    | planned |                | Behind a flag                            |
+| MK-04 | Google offline conversions   | 11    | planned |                | Behind a flag                            |
+| MK-05 | Lead source reports          | 11    | planned |                |                                          |
+| MK-06 | Estimate follow-up campaigns | 11    | planned |                |                                          |
+| MK-07 | Seasonal campaigns           | 11    | planned |                |                                          |
+| MK-08 | Customer reactivation        | 11    | planned |                |                                          |
+| MK-09 | Review requests              | 11    | planned |                | Sent regardless of sentiment             |
+| MK-10 | Google review integration    | 11    | planned |                | Link-based unless API access is approved |
+| MK-11 | Customer feedback            | 11    | planned |                |                                          |
+| MK-12 | Marketing performance        | 11    | planned |                |                                          |
 
 ## DB: contractor dashboard and business management
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| DB-01 | Dashboard overview | 9 | planned | | |
-| DB-02 | Recovered leads | 9 | planned | | |
-| DB-03 | Missed calls | 5 | planned | | |
-| DB-04 | Live inbox | 6 | planned | | |
-| DB-05 | Lead management | 4 | planned | | |
-| DB-06 | Customer management | 4 | planned | | |
-| DB-07 | Job management | 7 | planned | | |
-| DB-08 | Quote management | 8 | planned | | |
-| DB-09 | Appointment management | 7 | planned | | |
-| DB-10 | Photo inspection viewer | 8 | planned | | |
-| DB-11 | Team management | 3 | planned | | |
-| DB-12 | Service management | 3 | planned | | |
-| DB-13 | Pricing management | 8 | planned | | Basics in 3 |
-| DB-14 | AI settings | 6 | planned | | Storage in 3 |
-| DB-15 | Notification settings | 3 | planned | | |
-| DB-16 | Business settings | 3 | planned | | |
-| DB-17 | Location management | 3 | planned | | |
+| ID    | Requirement             | Phase | Status  | Test reference | Notes        |
+| ----- | ----------------------- | ----- | ------- | -------------- | ------------ |
+| DB-01 | Dashboard overview      | 9     | planned |                |              |
+| DB-02 | Recovered leads         | 9     | planned |                |              |
+| DB-03 | Missed calls            | 5     | planned |                |              |
+| DB-04 | Live inbox              | 6     | planned |                |              |
+| DB-05 | Lead management         | 4     | planned |                |              |
+| DB-06 | Customer management     | 4     | planned |                |              |
+| DB-07 | Job management          | 7     | planned |                |              |
+| DB-08 | Quote management        | 8     | planned |                |              |
+| DB-09 | Appointment management  | 7     | planned |                |              |
+| DB-10 | Photo inspection viewer | 8     | planned |                |              |
+| DB-11 | Team management         | 3     | planned |                |              |
+| DB-12 | Service management      | 3     | planned |                |              |
+| DB-13 | Pricing management      | 8     | planned |                | Basics in 3  |
+| DB-14 | AI settings             | 6     | planned |                | Storage in 3 |
+| DB-15 | Notification settings   | 3     | planned |                |              |
+| DB-16 | Business settings       | 3     | planned |                |              |
+| DB-17 | Location management     | 3     | planned |                |              |
 
 ## AN: analytics and revenue intelligence
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| AN-01 | Missed-call recovery rate | 9 | planned | | |
-| AN-02 | First response time | 9 | planned | | |
-| AN-03 | Lead qualification rate | 9 | planned | | |
-| AN-04 | Booking conversion rate | 9 | planned | | |
-| AN-05 | Quote conversion rate | 9 | planned | | |
-| AN-06 | Verified recovered revenue | 9 | planned | | Only from verified payment or CRM data |
-| AN-07 | Estimated pipeline value | 9 | planned | | Never summed with other values |
-| AN-08 | Lost-lead analysis | 9 | planned | | |
-| AN-09 | Campaign performance | 11 | planned | | |
-| AN-10 | Cost per booked job | 11 | planned | | Only when cost data exists |
-| AN-11 | Technician performance | 9 | planned | | |
-| AN-12 | AI performance | 9 | planned | | |
-| AN-13 | Revenue reports | 9 | planned | | |
-| AN-14 | CSV/PDF export | 9 | planned | | |
+| ID    | Requirement                | Phase | Status  | Test reference | Notes                                  |
+| ----- | -------------------------- | ----- | ------- | -------------- | -------------------------------------- |
+| AN-01 | Missed-call recovery rate  | 9     | planned |                |                                        |
+| AN-02 | First response time        | 9     | planned |                |                                        |
+| AN-03 | Lead qualification rate    | 9     | planned |                |                                        |
+| AN-04 | Booking conversion rate    | 9     | planned |                |                                        |
+| AN-05 | Quote conversion rate      | 9     | planned |                |                                        |
+| AN-06 | Verified recovered revenue | 9     | planned |                | Only from verified payment or CRM data |
+| AN-07 | Estimated pipeline value   | 9     | planned |                | Never summed with other values         |
+| AN-08 | Lost-lead analysis         | 9     | planned |                |                                        |
+| AN-09 | Campaign performance       | 11    | planned |                |                                        |
+| AN-10 | Cost per booked job        | 11    | planned |                | Only when cost data exists             |
+| AN-11 | Technician performance     | 9     | planned |                |                                        |
+| AN-12 | AI performance             | 9     | planned |                |                                        |
+| AN-13 | Revenue reports            | 9     | planned |                |                                        |
+| AN-14 | CSV/PDF export             | 9     | planned |                |                                        |
 
 ## AD: admin, security and platform management
 
-| ID | Requirement | Phase | Status | Test reference | Notes |
-|---|---|---|---|---|---|
-| AD-01 | Platform admin | 2 | planned | | Extended in 12 |
-| AD-02 | Multi-tenant management | 2 | planned | | |
-| AD-03 | User management | 2 | planned | | |
-| AD-04 | Role-based access | 2 | planned | | |
-| AD-05 | Subscription management | 12 | planned | | |
-| AD-06 | Usage management | 12 | planned | | |
-| AD-07 | Audit logs | 2 | planned | | Search and export in 12 |
-| AD-08 | API security | 2 | planned | | Foundations in 1 |
-| AD-09 | Data isolation | 2 | planned | | Mechanism in 1 |
-| AD-10 | Data encryption | 12 | planned | | Credential encryption from 7 |
-| AD-11 | Consent management | 5 | planned | | |
-| AD-12 | Opt-out management | 5 | planned | | |
-| AD-13 | Data retention | 12 | planned | | Evidence retention in 8 |
-| AD-14 | Integration error monitoring | 10 | planned | | |
-| AD-15 | Background job monitoring | 12 | planned | | Queue from 1 |
-| AD-16 | Backup and recovery | 12 | planned | | |
-| AD-17 | Feature flags | 12 | planned | | |
-| AD-18 | Template management | 12 | planned | | Template data from 3 |
+| ID    | Requirement                  | Phase | Status  | Test reference | Notes                        |
+| ----- | ---------------------------- | ----- | ------- | -------------- | ---------------------------- |
+| AD-01 | Platform admin               | 2     | planned |                | Extended in 12               |
+| AD-02 | Multi-tenant management      | 2     | planned |                |                              |
+| AD-03 | User management              | 2     | planned |                |                              |
+| AD-04 | Role-based access            | 2     | planned |                |                              |
+| AD-05 | Subscription management      | 12    | planned |                |                              |
+| AD-06 | Usage management             | 12    | planned |                |                              |
+| AD-07 | Audit logs                   | 2     | planned |                | Search and export in 12      |
+| AD-08 | API security                 | 2     | planned |                | Foundations in 1             |
+| AD-09 | Data isolation               | 2     | planned |                | Mechanism in 1               |
+| AD-10 | Data encryption              | 12    | planned |                | Credential encryption from 7 |
+| AD-11 | Consent management           | 5     | planned |                |                              |
+| AD-12 | Opt-out management           | 5     | planned |                |                              |
+| AD-13 | Data retention               | 12    | planned |                | Evidence retention in 8      |
+| AD-14 | Integration error monitoring | 10    | planned |                |                              |
+| AD-15 | Background job monitoring    | 12    | planned |                | Queue from 1                 |
+| AD-16 | Backup and recovery          | 12    | planned |                |                              |
+| AD-17 | Feature flags                | 12    | planned |                |                              |
+| AD-18 | Template management          | 12    | planned |                | Template data from 3         |

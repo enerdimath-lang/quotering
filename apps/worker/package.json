@@ -1,0 +1,21 @@
+{
+  "name": "@quotering/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@quotering/core": "*",
+    "@quotering/db": "*",
+    "@quotering/shared": "*"
+  },
+  "devDependencies": {
+    "pino-pretty": "^13.2.0",
+    "tsup": "^9.0.0"
+  }
+}
