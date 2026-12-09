@@ -1,0 +1,36 @@
+# Reference codebases (the earlier no-code platform). Read-only context, never part of this repo.
+/nocode-backend/
+/nocode-frontend/
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local data
+/storage/
+/logs/
+*.log
+
+# Test output
+playwright-report/
+test-results/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.stackdump
+
+# Claude Code local settings
+.claude/settings.local.json
