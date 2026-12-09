@@ -39,20 +39,20 @@ calendar and CRM sync). Both are stateless, so either can be scaled out.
 
 Packages are created in the phase that first needs them. Nothing is scaffolded empty.
 
-| Path | Layer | Contents | First phase |
-|---|---|---|---|
-| `apps/api` | app | Fastify server, routes, webhook endpoints | 1 |
-| `apps/worker` | app | Job handlers | 1 |
-| `apps/web` | app | React app: contractor workspace, platform admin, public pages | 1 |
-| `packages/shared` | core | Zod schemas, API contracts, error codes, shared types | 1 |
-| `packages/db` | core | Drizzle schema, migrations, tenant-scoped database access | 1 |
-| `packages/core` | core | Config, logging, auth, tenancy, permissions, audit, jobs, consent | 1–2 |
-| `packages/ui` | core | Design tokens and accessible components | 1 |
-| `packages/messaging` | core | Channel-neutral conversation and message model, dispatch | 5 |
-| `packages/channels` | adapter | Twilio (voice, SMS, WhatsApp) and mock channel | 5 |
-| `packages/ai` | core | Provider-neutral AI interface, structured output, tool registry | 6 |
-| `packages/integrations` | adapter | Calendar, CRM, storage and payment contracts and adapters | 7–11 |
-| `packages/home-services` | vertical | Templates, qualification, pricing, booking rules, reports | 3 |
+| Path                     | Layer    | Contents                                                          | First phase |
+| ------------------------ | -------- | ----------------------------------------------------------------- | ----------- |
+| `apps/api`               | app      | Fastify server, routes, webhook endpoints                         | 1           |
+| `apps/worker`            | app      | Job handlers                                                      | 1           |
+| `apps/web`               | app      | React app: contractor workspace, platform admin, public pages     | 1           |
+| `packages/shared`        | core     | Zod schemas, API contracts, error codes, shared types             | 1           |
+| `packages/db`            | core     | Drizzle schema, migrations, tenant-scoped database access         | 1           |
+| `packages/core`          | core     | Config, logging, auth, tenancy, permissions, audit, jobs, consent | 1–2         |
+| `packages/ui`            | core     | Design tokens and accessible components                           | 1           |
+| `packages/messaging`     | core     | Channel-neutral conversation and message model, dispatch          | 5           |
+| `packages/channels`      | adapter  | Twilio (voice, SMS, WhatsApp) and mock channel                    | 5           |
+| `packages/ai`            | core     | Provider-neutral AI interface, structured output, tool registry   | 6           |
+| `packages/integrations`  | adapter  | Calendar, CRM, storage and payment contracts and adapters         | 7–11        |
+| `packages/home-services` | vertical | Templates, qualification, pricing, booking rules, reports         | 3           |
 
 ### Dependency rule
 
@@ -100,18 +100,18 @@ erDiagram
   tenants ||--o{ audit_events : records
 ```
 
-| Group | Tables | Phase |
-|---|---|---|
-| Identity | `users`, `sessions`, `tenants`, `memberships`, `invitations`, `audit_events` | 2 |
-| Configuration | `locations`, `business_hours`, `holidays`, `service_areas`, `services`, `service_questions`, `team_members`, `escalation_contacts`, `pricebook_items`, `ai_settings`, `template_versions`, `onboarding_state` | 3 |
-| Leads | `contacts`, `contact_identities`, `leads`, `lead_events`, `lead_sources`, `duplicate_candidates` | 4 |
-| Telephony and messaging | `phone_numbers`, `calls`, `conversations`, `messages`, `message_deliveries`, `webhook_events`, `consents`, `suppressions`, `recovery_rules` | 5 |
-| AI | `ai_runs`, `ai_tool_calls`, `qualification_states` | 6 |
-| Scheduling | `calendar_connections`, `appointments`, `appointment_events`, `reminders` | 7 |
-| Evidence and pricing | `evidence_files`, `visual_observations`, `pricing_rule_versions`, `estimates`, `quotes`, `quote_events` | 8 |
-| Integrations | `integration_connections`, `sync_records`, `sync_failures`, `outbound_webhooks`, `api_keys` | 10 |
-| Growth and payments | `campaigns`, `campaign_sends`, `review_requests`, `feedback`, `payments`, `attribution_touches` | 11 |
-| Platform | `plans`, `subscriptions`, `usage_counters`, `feature_flags`, `job_runs` | 12 |
+| Group                   | Tables                                                                                                                                                                                                        | Phase |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Identity                | `users`, `sessions`, `tenants`, `memberships`, `invitations`, `audit_events`                                                                                                                                  | 2     |
+| Configuration           | `locations`, `business_hours`, `holidays`, `service_areas`, `services`, `service_questions`, `team_members`, `escalation_contacts`, `pricebook_items`, `ai_settings`, `template_versions`, `onboarding_state` | 3     |
+| Leads                   | `contacts`, `contact_identities`, `leads`, `lead_events`, `lead_sources`, `duplicate_candidates`                                                                                                              | 4     |
+| Telephony and messaging | `phone_numbers`, `calls`, `conversations`, `messages`, `message_deliveries`, `webhook_events`, `consents`, `suppressions`, `recovery_rules`                                                                   | 5     |
+| AI                      | `ai_runs`, `ai_tool_calls`, `qualification_states`                                                                                                                                                            | 6     |
+| Scheduling              | `calendar_connections`, `appointments`, `appointment_events`, `reminders`                                                                                                                                     | 7     |
+| Evidence and pricing    | `evidence_files`, `visual_observations`, `pricing_rule_versions`, `estimates`, `quotes`, `quote_events`                                                                                                       | 8     |
+| Integrations            | `integration_connections`, `sync_records`, `sync_failures`, `outbound_webhooks`, `api_keys`                                                                                                                   | 10    |
+| Growth and payments     | `campaigns`, `campaign_sends`, `review_requests`, `feedback`, `payments`, `attribution_touches`                                                                                                               | 11    |
+| Platform                | `plans`, `subscriptions`, `usage_counters`, `feature_flags`, `job_runs`                                                                                                                                       | 12    |
 
 Conventions:
 
@@ -164,19 +164,26 @@ mapped in `phone_numbers`) after the signature is verified, never from a value a
 - Errors always look like this, with a stable `code`:
 
 ```json
-{ "error": { "code": "validation_failed", "message": "Readable summary", "details": [], "requestId": "..." } }
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Readable summary",
+    "details": [],
+    "requestId": "..."
+  }
+}
 ```
 
-| Status | Codes |
-|---|---|
-| 400 | `validation_failed`, `bad_request` |
-| 401 | `unauthenticated` |
-| 403 | `forbidden`, `csrf_failed` |
-| 404 | `not_found` (also returned for another tenant's record) |
-| 409 | `conflict`, `idempotency_conflict` |
-| 422 | `rule_violation` (a business rule refused the action) |
-| 429 | `rate_limited` |
-| 5xx | `internal_error`, `provider_unavailable` |
+| Status | Codes                                                   |
+| ------ | ------------------------------------------------------- |
+| 400    | `validation_failed`, `bad_request`                      |
+| 401    | `unauthenticated`                                       |
+| 403    | `forbidden`, `csrf_failed`                              |
+| 404    | `not_found` (also returned for another tenant's record) |
+| 409    | `conflict`, `idempotency_conflict`                      |
+| 422    | `rule_violation` (a business rule refused the action)   |
+| 429    | `rate_limited`                                          |
+| 5xx    | `internal_error`, `provider_unavailable`                |
 
 ## 7. Webhooks and background work
 
@@ -226,17 +233,17 @@ and rate limits. A refusal is recorded with its reason.
 
 ## 10. Security and privacy summary
 
-| Concern | Approach |
-|---|---|
-| Secrets | Environment variables validated at start; never logged. Integration credentials encrypted with AES-256-GCM using a key from the environment, with a key id for rotation. |
-| Logging | Structured JSON. Message bodies, phone numbers, emails, tokens and file URLs are redacted by default. |
-| Input | Zod validation at every boundary; parameterized SQL only. |
-| Public endpoints | Rate limits, honeypot and time checks on forms, size limits, optional CAPTCHA hook. |
-| Files | Type and size checks, random object keys, short-lived signed URLs, retention rules. |
-| Consent | `consents` records source, purpose, status and time. `suppressions` is checked by the send gate. STOP and equivalents are handled per channel. |
-| Deletion | Contact erasure removes or anonymizes messages, evidence and identities, and is audited. |
-| Audit | Sign-in, permission, configuration, export, deletion and platform-admin actions are recorded. |
-| Headers | Helmet defaults, strict CORS allowlist, CSP for the web app. |
+| Concern          | Approach                                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Secrets          | Environment variables validated at start; never logged. Integration credentials encrypted with AES-256-GCM using a key from the environment, with a key id for rotation. |
+| Logging          | Structured JSON. Message bodies, phone numbers, emails, tokens and file URLs are redacted by default.                                                                    |
+| Input            | Zod validation at every boundary; parameterized SQL only.                                                                                                                |
+| Public endpoints | Rate limits, honeypot and time checks on forms, size limits, optional CAPTCHA hook.                                                                                      |
+| Files            | Type and size checks, random object keys, short-lived signed URLs, retention rules.                                                                                      |
+| Consent          | `consents` records source, purpose, status and time. `suppressions` is checked by the send gate. STOP and equivalents are handled per channel.                           |
+| Deletion         | Contact erasure removes or anonymizes messages, evidence and identities, and is audited.                                                                                 |
+| Audit            | Sign-in, permission, configuration, export, deletion and platform-admin actions are recorded.                                                                            |
+| Headers          | Helmet defaults, strict CORS allowlist, CSP for the web app.                                                                                                             |
 
 Having these features does not make a deployment legally compliant. Country rules need professional review before
 production messaging is enabled; see `docs/COMPLIANCE_NOTES.md` (from Phase 5).
@@ -253,13 +260,13 @@ production messaging is enabled; see `docs/COMPLIANCE_NOTES.md` (from Phase 5).
 
 ## 12. Testing
 
-| Kind | Tool | Notes |
-|---|---|---|
-| Unit | Vitest | Domain logic: pricing, rules, schedules, parsers |
-| Integration | Vitest + real PostgreSQL (`quotering_test`) | Routes, row-level security, migrations, jobs |
-| Component | Vitest + Testing Library | Important controls and forms |
-| End to end | Playwright | Key journeys, from Phase 2 |
-| Contract | Vitest with recorded provider payloads | Twilio, calendar, CRM, Stripe adapters |
+| Kind        | Tool                                        | Notes                                            |
+| ----------- | ------------------------------------------- | ------------------------------------------------ |
+| Unit        | Vitest                                      | Domain logic: pricing, rules, schedules, parsers |
+| Integration | Vitest + real PostgreSQL (`quotering_test`) | Routes, row-level security, migrations, jobs     |
+| Component   | Vitest + Testing Library                    | Important controls and forms                     |
+| End to end  | Playwright                                  | Key journeys, from Phase 2                       |
+| Contract    | Vitest with recorded provider payloads      | Twilio, calendar, CRM, Stripe adapters           |
 
 Every phase adds a tenant-isolation test for each new tenant-owned table. A known defect is written as
 `it.fails('[ID] correct behaviour')`.

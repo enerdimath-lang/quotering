@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-admin-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway credentials for the CI database container only.
+      DATABASE_URL: postgres://quotering_app:ci-app-password@localhost:5432/quotering
+      DATABASE_ADMIN_URL: postgres://postgres:ci-admin-password@localhost:5432/quotering
+      TEST_DATABASE_URL: postgres://quotering_app:ci-app-password@localhost:5432/quotering_test
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:ci-admin-password@localhost:5432/quotering_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Format
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Create role and databases
+        run: npm run db:setup
+      - name: Migrations apply to an empty database
+        run: npm run db:migrate
+      - name: Schema and migrations agree
+        run: |
+          npm run db:generate
+          git diff --exit-code -- packages/db/drizzle
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high

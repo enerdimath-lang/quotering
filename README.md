@@ -13,13 +13,13 @@ Built in phases. See [docs/PHASE_LOG.md](docs/PHASE_LOG.md) for what is finished
 
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [docs/PHASE_0_REPORT.md](docs/PHASE_0_REPORT.md) | What was found in the starting folder and why QuoteRing is a new codebase |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Structure, domain model, tenant isolation, API conventions, AI and security |
-| [docs/adr/](docs/adr/) | Architecture decision records |
-| [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) | Phase scope and acceptance criteria |
-| [docs/FEATURE_TRACEABILITY.md](docs/FEATURE_TRACEABILITY.md) | Every feature ID, its phase, status and test |
+| Document                                                         | Contents                                                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [docs/PHASE_0_REPORT.md](docs/PHASE_0_REPORT.md)                 | What was found in the starting folder and why QuoteRing is a new codebase   |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                     | Structure, domain model, tenant isolation, API conventions, AI and security |
+| [docs/adr/](docs/adr/)                                           | Architecture decision records                                               |
+| [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) | Phase scope and acceptance criteria                                         |
+| [docs/FEATURE_TRACEABILITY.md](docs/FEATURE_TRACEABILITY.md)     | Every feature ID, its phase, status and test                                |
 
 ## Reference folders
 
@@ -29,4 +29,51 @@ committed credentials.
 
 ## Getting started
 
-Setup instructions are added in Phase 1.
+Requirements: Node.js 22.12 or newer and PostgreSQL 15 or newer. No Docker or Redis is needed.
+
+```bash
+npm install
+cp .env.example .env      # then set the two database passwords
+npm run db:setup          # creates the quotering_app role and the quotering / quotering_test databases
+npm run db:migrate        # applies migrations, installs the job queue, checks row-level security
+npm run db:migrate -- --test
+npm run dev               # API on :4000, worker, web app on http://localhost:5173
+```
+
+`DATABASE_ADMIN_URL` is a privileged role and is used only by the two `db:` commands. The running application
+connects as `quotering_app`, which is not a superuser, so row-level security applies to it.
+
+## Commands
+
+| Command                                                | What it does                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `npm run dev`                                          | Starts the API, the worker and the web app with reload                   |
+| `npm run check`                                        | Format check, lint, typecheck, tests and build. Run before every commit. |
+| `npm test`                                             | All tests. Integration tests use the `quotering_test` database.          |
+| `npm run lint` / `npm run typecheck` / `npm run build` | Individual checks                                                        |
+| `npm run format`                                       | Formats the repository with Prettier                                     |
+| `npm run db:generate`                                  | Generates a migration from changes to `packages/db/src/schema`           |
+| `npm run db:migrate`                                   | Applies migrations (`-- --test` for the test database)                   |
+
+## Layout
+
+| Path              | Contents                                             |
+| ----------------- | ---------------------------------------------------- |
+| `apps/api`        | HTTP API and webhook endpoints (Fastify)             |
+| `apps/worker`     | Background job handlers                              |
+| `apps/web`        | React web app                                        |
+| `packages/shared` | Schemas and types shared by server and browser       |
+| `packages/db`     | Database schema, migrations and tenant-scoped access |
+| `packages/core`   | Configuration, logging, errors and the job queue     |
+| `packages/ui`     | Design tokens and accessible components              |
+
+Import rules between these are enforced by ESLint and described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Conventions
+
+- Tenant-owned tables are queried only through `withTenant` and must have a row-level security policy. The migration
+  command refuses to finish if one is missing.
+- Only `packages/core/src/config.ts` reads environment variables.
+- Log through the shared logger. It redacts phone numbers, emails, tokens and message bodies.
+- A test for a known defect asserts the correct behaviour and is marked `it.fails('[ID] ...')`.
