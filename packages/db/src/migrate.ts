@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { APP_ROLE_NAME, enforceRlsGuard, quoteIdent } from './rls';
+import { APPEND_ONLY_TABLES, APP_ROLE_NAME, enforceRlsGuard, quoteIdent } from './rls';
 
 export const MIGRATIONS_FOLDER = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -40,6 +40,14 @@ export async function runMigrations(options: MigrateOptions): Promise<MigrateRes
       `grant select, insert, update, delete on all tables in schema public to ${role}`,
     );
     await client.query(`grant usage, select on all sequences in schema public to ${role}`);
+    for (const table of APPEND_ONLY_TABLES) {
+      const exists = await client.query('select to_regclass($1) as oid', [`public.${table}`]);
+      if ((exists.rows[0] as { oid: string | null }).oid) {
+        await client.query(
+          `revoke update, delete, truncate on public.${quoteIdent(table)} from ${role}`,
+        );
+      }
+    }
 
     const guard = await enforceRlsGuard(client);
     return { applied: hasMigrations, protectedTables: guard.tables };

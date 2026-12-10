@@ -12,5 +12,14 @@ export const systemPingJob = defineJob({
   expireInSeconds: 30,
 });
 
+/** Housekeeping: deletes expired sessions and spent email tokens. Scheduled hourly. */
+export const identityPurgeJob = defineJob({
+  name: 'identity.purge-expired',
+  schema: z.object({}),
+  retryLimit: 2,
+  retryDelaySeconds: 60,
+  expireInSeconds: 300,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
-export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [systemPingJob];
+export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [systemPingJob, identityPurgeJob];

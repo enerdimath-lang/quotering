@@ -1,9 +1,12 @@
-import { createLogger, JobQueue, systemPingJob } from '@quotering/core';
-import { testUrls } from '@quotering/db/testing';
+import { createLogger, identityPurgeJob, JobQueue, systemPingJob } from '@quotering/core';
+import { createDatabase, createPool, newId } from '@quotering/db';
+import { testUrls, withAdmin } from '@quotering/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerHandlers } from '../src/handlers';
 
 let jobs: JobQueue;
+const pool = createPool(testUrls().appUrl, { max: 2 });
+const db = createDatabase(pool);
 const logger = createLogger({ name: 'worker-test', level: 'silent' });
 
 beforeAll(async () => {
@@ -17,12 +20,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await jobs.stop();
+  await pool.end();
 });
 
 describe('worker', () => {
   it('processes the queue health ping end to end', async () => {
     const debug = vi.spyOn(logger, 'debug');
-    await registerHandlers({ jobs, logger });
+    await registerHandlers({ jobs, logger, db });
     await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
     await vi.waitFor(
       () =>
@@ -31,6 +35,35 @@ describe('worker', () => {
           'Queue ping',
         ),
       { timeout: 10_000 },
+    );
+  });
+
+  it('removes expired sessions and leaves live ones', async () => {
+    const userId = newId();
+    const expired = newId();
+    const live = newId();
+    await withAdmin(async (admin) => {
+      await admin.query(
+        "insert into users (id, email, name, password_hash) values ($1, $2, 'Purge Test', 'x')",
+        [userId, `purge-${userId}@example.test`],
+      );
+      const insert =
+        'insert into sessions (id, user_id, token_hash, last_used_at, expires_at, absolute_expires_at) values ($1, $2, $3, now(), $4, $5)';
+      const past = new Date(Date.now() - 60_000);
+      const future = new Date(Date.now() + 3_600_000);
+      await admin.query(insert, [expired, userId, `h-${expired}`, past, future]);
+      await admin.query(insert, [live, userId, `h-${live}`, future, future]);
+    });
+
+    await jobs.enqueue(identityPurgeJob, {});
+    await vi.waitFor(
+      async () => {
+        const rows = await withAdmin((admin) =>
+          admin.query('select id from sessions where user_id = $1', [userId]),
+        );
+        expect(rows.rows.map((row: { id: string }) => row.id)).toEqual([live]);
+      },
+      { timeout: 10_000, interval: 250 },
     );
   });
 });

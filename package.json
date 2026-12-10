@@ -23,7 +23,8 @@
     "db:setup": "tsx scripts/db-setup.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:generate": "npm run generate -w @quotering/db",
-    "db:check": "npm run check -w @quotering/db"
+    "db:check": "npm run check -w @quotering/db",
+    "platform:admin": "tsx scripts/platform-admin.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

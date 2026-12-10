@@ -1,6 +1,7 @@
 import { ConfigError, createLogger, JobQueue, loadConfig } from '@quotering/core';
+import { createDatabase, createPool } from '@quotering/db';
 import { loadEnvFile } from './env';
-import { registerHandlers } from './handlers';
+import { registerHandlers, registerSchedules } from './handlers';
 
 async function main(): Promise<void> {
   loadEnvFile();
@@ -17,8 +18,11 @@ async function main(): Promise<void> {
     max: 6,
   });
 
+  const pool = createPool(config.DATABASE_URL, { max: 6, applicationName: 'quotering-worker' });
+
   await jobs.start();
-  await registerHandlers({ jobs, logger });
+  await registerHandlers({ jobs, logger, db: createDatabase(pool) });
+  await registerSchedules(jobs);
   logger.info('Worker started');
 
   let closing = false;
@@ -27,6 +31,7 @@ async function main(): Promise<void> {
     closing = true;
     logger.info({ signal }, 'Shutting down');
     await jobs.stop();
+    await pool.end();
     process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));

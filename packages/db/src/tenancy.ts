@@ -9,13 +9,58 @@ export class TenantContextError extends Error {
   }
 }
 
+/** What a transaction is allowed to see. Row-level security policies read these settings. */
+export interface Scope {
+  /** Rows of this tenant. */
+  tenantId?: string;
+  /** The signed-in user: unlocks that user's own memberships and the tenants they belong to. */
+  userId?: string;
+  /** Platform console access. Callers must have verified the platform role and must audit. */
+  platform?: boolean;
+  /** SHA-256 hash of an invitation token: unlocks that single invitation. */
+  inviteTokenHash?: string;
+}
+
 /**
- * Runs `fn` in a transaction scoped to one tenant.
+ * Runs `fn` in a transaction with the given scope.
  *
- * `set_config(..., true)` is transaction-local: it is cleared at commit or rollback, so the setting
- * cannot leak to the next request that borrows the same pooled connection. Row-level security
- * policies compare each row's `tenant_id` with this setting.
+ * `set_config(..., true)` is transaction-local: it is cleared at commit or rollback, so a setting
+ * cannot leak to the next request that borrows the same pooled connection.
  */
+export async function withScope<T>(
+  db: Database,
+  scope: Scope,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  if (scope.tenantId !== undefined && !isUuid(scope.tenantId)) {
+    throw new TenantContextError('A valid tenant id is required');
+  }
+  if (scope.userId !== undefined && !isUuid(scope.userId)) {
+    throw new TenantContextError('A valid user id is required');
+  }
+  if (scope.inviteTokenHash !== undefined && !/^[0-9a-f]{64}$/.test(scope.inviteTokenHash)) {
+    throw new TenantContextError('A valid token hash is required');
+  }
+  return db.transaction(async (tx) => {
+    if (scope.tenantId) {
+      await tx.execute(sql`select set_config('app.tenant_id', ${scope.tenantId}, true)`);
+    }
+    if (scope.userId) {
+      await tx.execute(sql`select set_config('app.user_id', ${scope.userId}, true)`);
+    }
+    if (scope.platform) {
+      await tx.execute(sql`select set_config('app.platform', 'on', true)`);
+    }
+    if (scope.inviteTokenHash) {
+      await tx.execute(
+        sql`select set_config('app.invite_token_hash', ${scope.inviteTokenHash}, true)`,
+      );
+    }
+    return fn(tx);
+  });
+}
+
+/** Runs `fn` in a transaction scoped to one tenant. */
 export async function withTenant<T>(
   db: Database,
   tenantId: string,
@@ -24,27 +69,29 @@ export async function withTenant<T>(
   if (!isUuid(tenantId)) {
     throw new TenantContextError('A valid tenant id is required');
   }
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
-    return fn(tx);
-  });
+  return withScope(db, { tenantId }, fn);
 }
 
-/**
- * Runs `fn` with platform scope: policies that allow platform access apply, tenant policies do not
- * match any row unless they explicitly allow the platform. Callers must have verified the platform
- * role on the session and must write an audit event.
- */
+/** Runs `fn` with platform scope. See `Scope.platform`. */
 export async function withPlatform<T>(db: Database, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('app.platform', 'on', true)`);
-    return fn(tx);
-  });
+  return withScope(db, { platform: true }, fn);
+}
+
+/** Runs `fn` as a signed-in user who has not chosen a tenant yet. */
+export async function withUser<T>(
+  db: Database,
+  userId: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  if (!isUuid(userId)) {
+    throw new TenantContextError('A valid user id is required');
+  }
+  return withScope(db, { userId }, fn);
 }
 
 /**
- * Runs `fn` in a transaction with no tenant and no platform scope. Only tables without row-level
- * security (users, sessions, lookup tables) return rows. Used before a tenant is known.
+ * Runs `fn` in a transaction with no scope at all. Only tables without row-level security (users,
+ * sessions, single-use tokens) return rows.
  */
 export async function withoutTenant<T>(db: Database, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(fn);

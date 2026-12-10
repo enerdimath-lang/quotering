@@ -54,6 +54,7 @@ connects as `quotering_app`, which is not a superuser, so row-level security app
 | `npm run format`                                       | Formats the repository with Prettier                                     |
 | `npm run db:generate`                                  | Generates a migration from changes to `packages/db/src/schema`           |
 | `npm run db:migrate`                                   | Applies migrations (`-- --test` for the test database)                   |
+| `npm run platform:admin -- grant <email>`              | Gives an existing account the platform role (`revoke` removes it)        |
 
 ## Layout
 

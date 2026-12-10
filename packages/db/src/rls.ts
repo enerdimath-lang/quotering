@@ -6,17 +6,30 @@ import type pg from 'pg';
 export const APP_ROLE_NAME = 'quotering_app';
 export const appRole = pgRole(APP_ROLE_NAME).existing();
 
+const setting = (name: string) => `nullif(current_setting('${name}', true), '')`;
+
 /**
  * True when the row belongs to the tenant of the current transaction. With no tenant set,
  * `current_setting` returns null or '', the comparison is null, and the row is neither visible nor
  * writable.
  */
-export const TENANT_MATCH_SQL = `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`;
+export const TENANT_MATCH_SQL = `tenant_id = ${setting('app.tenant_id')}::uuid`;
 export const tenantMatch: SQL = sql.raw(TENANT_MATCH_SQL);
 
 /** True inside `withPlatform`. */
 export const PLATFORM_SCOPE_SQL = `current_setting('app.platform', true) = 'on'`;
 export const platformScope: SQL = sql.raw(PLATFORM_SCOPE_SQL);
+
+/** The signed-in user of the current transaction, or null. */
+export const CURRENT_USER_SQL = `${setting('app.user_id')}::uuid`;
+export const currentUserId: SQL = sql.raw(CURRENT_USER_SQL);
+
+/** The tenant of the current transaction, or null. */
+export const CURRENT_TENANT_SQL = `${setting('app.tenant_id')}::uuid`;
+export const currentTenantId: SQL = sql.raw(CURRENT_TENANT_SQL);
+
+/** Hash of the invitation token presented in the current transaction, or null. */
+export const INVITE_TOKEN_SQL = setting('app.invite_token_hash');
 
 /** Policy for a table only its tenant may touch. */
 export function tenantPolicy() {
@@ -39,6 +52,12 @@ export function tenantOrPlatformPolicy() {
     withCheck: sql`${tenantMatch} or ${platformScope}`,
   });
 }
+
+/**
+ * Tables the application may insert into and read but never change or delete. Enforced with
+ * grants, so even a bug in application code cannot rewrite history.
+ */
+export const APPEND_ONLY_TABLES = ['audit_events'] as const;
 
 export interface RlsGuardResult {
   tables: string[];

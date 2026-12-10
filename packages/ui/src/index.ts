@@ -6,3 +6,6 @@ export * from './components/PageHeader';
 export * from './components/SkipLink';
 export * from './components/Spinner';
 export * from './components/States';
+export * from './components/ConfirmButton';
+export * from './components/Fields';
+export * from './components/Table';
