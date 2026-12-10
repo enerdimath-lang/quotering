@@ -4,6 +4,9 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import {
   allowedOrigins,
+  createSender,
+  type ChannelSender,
+  type MessagingDeps,
   type AppConfig,
   type IdentityDeps,
   type JobQueue,
@@ -32,6 +35,8 @@ import { platformRoutes } from './routes/platform';
 import { leadRoutes } from './routes/leads';
 import { publicRoutes } from './routes/public';
 import { setupRoutes } from './routes/setup';
+import { telephonyRoutes } from './routes/telephony';
+import { twilioWebhookRoutes } from './routes/twilioWebhooks';
 import { tenantRoutes } from './routes/tenant';
 
 export interface AppDependencies {
@@ -41,6 +46,10 @@ export interface AppDependencies {
   db: Database;
   jobs: JobQueue;
   mailer: Mailer;
+  /** Sends text messages. Defaults to what the configuration asks for. */
+  sender?: ChannelSender;
+  /** Replaceable in tests, to see which jobs were enqueued. */
+  enqueuer?: Pick<JobQueue, 'enqueue'>;
   /** Overridable clock for tests. */
   now?: () => Date;
 }
@@ -49,6 +58,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     deps: AppDependencies;
     identity: IdentityDeps;
+    messaging: MessagingDeps;
   }
 }
 
@@ -89,6 +99,14 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     ...(deps.now ? { now: deps.now } : {}),
   });
 
+  app.decorate('messaging', {
+    db: deps.db,
+    jobs: deps.enqueuer ?? deps.jobs,
+    sender: deps.sender ?? createSender(config),
+    whatsappEnabled: config.WHATSAPP_ENABLED,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+
   registerErrorHandling(app);
 
   await app.register(helmet, {
@@ -121,6 +139,8 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(tenantRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(setupRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(leadRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(telephonyRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(twilioWebhookRoutes);
   await app.register(publicRoutes, { prefix: '/api/v1/public' });
   await app.register(platformRoutes, { prefix: '/api/v1/platform' });
 

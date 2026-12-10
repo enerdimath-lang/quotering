@@ -66,6 +66,12 @@ export const TIMELINE_EVENT_TYPES = [
   'assigned',
   'note_added',
   'contacts_merged',
+  'call_missed',
+  'call_answered',
+  'message_sent',
+  'message_received',
+  'opted_out',
+  'opted_in',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 

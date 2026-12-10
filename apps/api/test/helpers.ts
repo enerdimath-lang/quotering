@@ -1,9 +1,23 @@
 import type { InjectOptions } from 'fastify';
-import { createLogger, JobQueue, loadConfig, MemoryMailer, type AppConfig } from '@quotering/core';
+import {
+  createLogger,
+  JobQueue,
+  loadConfig,
+  MemoryMailer,
+  MockSender,
+  recoverCallJob,
+  recoverMissedCall,
+  sendMessageJob,
+  sendQueuedMessage,
+  type AppConfig,
+} from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
 import { testUrls } from '@quotering/db/testing';
 import type pg from 'pg';
 import { buildApp, type App } from '../src/app';
+
+/** Not a real credential: signs provider events in tests. */
+export const TEST_TWILIO_TOKEN = 'test-twilio-auth-token';
 
 export interface TestApp {
   app: App;
@@ -11,6 +25,12 @@ export interface TestApp {
   jobs: JobQueue;
   mailer: MemoryMailer;
   config: AppConfig;
+  /** Records every text message the app tried to send. Reaches nobody. */
+  sender: MockSender;
+  /** Jobs enqueued through the messaging services and not yet run. */
+  pendingJobs: Array<{ name: string; data: unknown }>;
+  /** Runs pending telephony jobs the way the worker would: all of them, or the first `limit`. */
+  runJobs: (limit?: number) => Promise<string[]>;
   close: () => Promise<void>;
 }
 
@@ -34,6 +54,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     RATE_LIMIT_PER_MINUTE: '10000',
     AUTH_RATE_LIMIT_PER_5_MIN: '10000',
     PUBLIC_FORM_RATE_LIMIT_PER_10_MIN: '10000',
+    PUBLIC_API_URL: 'https://api.quotering.test',
+    TWILIO_AUTH_TOKEN: TEST_TWILIO_TOKEN,
     ...options.env,
   });
   const logger = createLogger({ name: 'api-test', level: 'silent' });
@@ -41,7 +63,40 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const jobs = new JobQueue({ connectionString: appUrl, logger, max: 2 });
   await jobs.start();
   const mailer = new MemoryMailer();
+  // Stands in for Twilio, so signed delivery reports find the messages it "sent".
+  const sender = new MockSender('twilio');
+  const pendingJobs: TestApp['pendingJobs'] = [];
+  // Enqueues for real, in the caller's transaction, and remembers the job so a test can run it.
+  const enqueuer: Pick<JobQueue, 'enqueue'> = {
+    enqueue: async (job, data, enqueueOptions) => {
+      const id = await jobs.enqueue(job, data, enqueueOptions);
+      pendingJobs.push({ name: job.name, data });
+      return id;
+    },
+  };
+  const messaging = {
+    db: createDatabase(pool),
+    jobs: enqueuer,
+    sender,
+    whatsappEnabled: config.WHATSAPP_ENABLED,
+    ...(options.now ? { now: options.now } : {}),
+  };
+  const runJobs = async (limit = Number.POSITIVE_INFINITY) => {
+    const outcomes: string[] = [];
+    while (outcomes.length < limit) {
+      const next = pendingJobs.shift();
+      if (!next) break;
+      if (next.name === recoverCallJob.name) {
+        outcomes.push(await recoverMissedCall(messaging, recoverCallJob.schema.parse(next.data)));
+      } else if (next.name === sendMessageJob.name) {
+        outcomes.push(await sendQueuedMessage(messaging, sendMessageJob.schema.parse(next.data)));
+      }
+    }
+    return outcomes;
+  };
   const app = await buildApp({
+    sender,
+    enqueuer,
     config,
     logger,
     pool,
@@ -58,6 +113,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     jobs,
     mailer,
     config,
+    sender,
+    pendingJobs,
+    runJobs,
     close: async () => {
       await app.close();
       await jobs.stop();

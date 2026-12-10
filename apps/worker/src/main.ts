@@ -1,4 +1,4 @@
-import { ConfigError, createLogger, JobQueue, loadConfig } from '@quotering/core';
+import { ConfigError, createLogger, createSender, JobQueue, loadConfig } from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
 import { loadEnvFile } from './env';
 import { registerHandlers, registerSchedules } from './handlers';
@@ -21,7 +21,15 @@ async function main(): Promise<void> {
   const pool = createPool(config.DATABASE_URL, { max: 6, applicationName: 'quotering-worker' });
 
   await jobs.start();
-  await registerHandlers({ jobs, logger, db: createDatabase(pool) });
+  const sender = createSender(config);
+  await registerHandlers({
+    jobs,
+    logger,
+    db: createDatabase(pool),
+    sender,
+    whatsappEnabled: config.WHATSAPP_ENABLED,
+  });
+  logger.info({ provider: sender.provider }, 'Message sender ready');
   await registerSchedules(jobs);
   logger.info('Worker started');
 

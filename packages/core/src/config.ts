@@ -36,6 +36,24 @@ export const configSchema = z.object({
   AUTH_RATE_LIMIT_PER_5_MIN: z.coerce.number().int().min(1).default(20),
   /** Requests one address may send through a public request form in ten minutes. */
   PUBLIC_FORM_RATE_LIMIT_PER_10_MIN: z.coerce.number().int().min(1).default(10),
+  /**
+   * The address the telephone provider reaches the API at, for example https://api.example.com.
+   * Request signatures are checked against it, so it must match what the provider is given.
+   */
+  PUBLIC_API_URL: z
+    .url()
+    .refine((value) => !value.endsWith('/'), 'must not end with a slash')
+    .optional(),
+  /** Who sends text messages. `mock` reaches nobody and is the default. */
+  CHANNEL_PROVIDER: z.enum(['mock', 'twilio']).default('mock'),
+  TWILIO_ACCOUNT_SID: z.string().min(1).optional(),
+  /** Also verifies the signature on every incoming provider event. */
+  TWILIO_AUTH_TOKEN: z.string().min(1).optional(),
+  /** WhatsApp needs an approved sender and templates. Off until that is done. */
+  WHATSAPP_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   /** SMTP connection string, for example smtps://user:pass@smtp.example.com. Required in production. */
   SMTP_URL: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
@@ -75,7 +93,29 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (config.NODE_ENV === 'production' && !config.SMTP_URL) {
     throw new ConfigError(['SMTP_URL is required in production']);
   }
+  if (config.CHANNEL_PROVIDER === 'twilio') {
+    const missing = (['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'PUBLIC_API_URL'] as const).filter(
+      (name) => !config[name],
+    );
+    if (missing.length > 0) {
+      throw new ConfigError(
+        missing.map((name) => `${name} is required when CHANNEL_PROVIDER is twilio`),
+      );
+    }
+  }
+  if (
+    config.NODE_ENV === 'production' &&
+    config.PUBLIC_API_URL &&
+    !config.PUBLIC_API_URL.startsWith('https://')
+  ) {
+    throw new ConfigError(['PUBLIC_API_URL must use https in production']);
+  }
   return config;
+}
+
+/** The address provider events are signed for. Local development falls back to the API's own port. */
+export function publicApiUrl(config: AppConfig): string {
+  return config.PUBLIC_API_URL ?? `http://localhost:${config.API_PORT}`;
 }
 
 export function allowedOrigins(config: AppConfig): string[] {

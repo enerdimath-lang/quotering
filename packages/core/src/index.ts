@@ -7,3 +7,5 @@ export * from './redact';
 export * from './identity/index';
 export * from './setup/index';
 export * from './leads/index';
+export * from './channels/index';
+export * from './messaging/index';

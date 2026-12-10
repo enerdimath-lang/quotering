@@ -24,6 +24,11 @@ export interface Scope {
    * page can find out which tenant it belongs to. It unlocks nothing else.
    */
   publicSlug?: string;
+  /**
+   * The business number a provider event was addressed to: unlocks reading that one phone-number
+   * row, so the event's tenant can be found. It unlocks nothing else.
+   */
+  calledNumber?: string;
 }
 
 /**
@@ -49,7 +54,13 @@ export async function withScope<T>(
   if (scope.publicSlug !== undefined && !/^[a-z0-9-]{3,63}$/.test(scope.publicSlug)) {
     throw new TenantContextError('A valid slug is required');
   }
+  if (scope.calledNumber !== undefined && !/^\+[1-9][0-9]{6,14}$/.test(scope.calledNumber)) {
+    throw new TenantContextError('A valid phone number is required');
+  }
   return db.transaction(async (tx) => {
+    if (scope.calledNumber) {
+      await tx.execute(sql`select set_config('app.called_number', ${scope.calledNumber}, true)`);
+    }
     if (scope.publicSlug) {
       await tx.execute(sql`select set_config('app.public_slug', ${scope.publicSlug}, true)`);
     }

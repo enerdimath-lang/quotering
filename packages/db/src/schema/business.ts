@@ -25,6 +25,7 @@ import type {
   Industry,
   NotificationSettings,
   PriceKind,
+  RecoverySettings,
   ServiceAreaKind,
 } from '@quotering/shared';
 import { tenantPolicy } from '../rls';
@@ -69,6 +70,11 @@ export const businessProfiles = pgTable(
       .default({}),
     notificationSettings: jsonb('notification_settings')
       .$type<Partial<NotificationSettings>>()
+      .notNull()
+      .default({}),
+    /** Missed-call reply settings. Validated by `recoverySettingsSchema` on every read and write. */
+    recoverySettings: jsonb('recovery_settings')
+      .$type<Partial<RecoverySettings>>()
       .notNull()
       .default({}),
     createdAt: createdAt(),

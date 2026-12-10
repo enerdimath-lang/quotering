@@ -34,6 +34,9 @@ export const INVITE_TOKEN_SQL = setting('app.invite_token_hash');
 /** The slug of the business a public page is being shown for, or null. */
 export const PUBLIC_SLUG_SQL = setting('app.public_slug');
 
+/** The number a provider event says was called or texted, or null. */
+export const CALLED_NUMBER_SQL = setting('app.called_number');
+
 /** Policy for a table only its tenant may touch. */
 export function tenantPolicy() {
   return pgPolicy('tenant_isolation', {

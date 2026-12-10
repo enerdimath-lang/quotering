@@ -59,6 +59,12 @@ const AlertsPage = lazy(() =>
 const SkillsPage = lazy(() =>
   import('./pages/setup/AlertsPage').then((m) => ({ default: m.SkillsPage })),
 );
+const CallsPage = lazy(() =>
+  import('./pages/calls/CallsPage').then((m) => ({ default: m.CallsPage })),
+);
+const PhonePage = lazy(() =>
+  import('./pages/setup/PhonePage').then((m) => ({ default: m.PhonePage })),
+);
 const LeadsPage = lazy(() =>
   import('./pages/leads/LeadsPage').then((m) => ({ default: m.LeadsPage })),
 );
@@ -104,6 +110,8 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="leads" element={<LeadsPage />} />
               <Route path="leads/:leadId" element={<LeadDetailPage />} />
               <Route path="duplicates" element={<DuplicatesPage />} />
+              <Route path="calls" element={<CallsPage />} />
+              <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />
               <Route path="settings" element={<BusinessSettingsPage />} />
               <Route path="setup" element={<SetupPage />} />

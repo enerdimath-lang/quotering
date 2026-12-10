@@ -262,6 +262,7 @@ describe('navigation by role', () => {
     expect(linkNames()).toEqual([
       'Overview',
       'Leads',
+      'Calls',
       'Possible duplicates',
       'Team',
       'Business details',
@@ -273,6 +274,7 @@ describe('navigation by role', () => {
       'Pricebook',
       'Assistant',
       'Emergencies and alerts',
+      'Phone and text replies',
       'Team skills',
     ]);
   });

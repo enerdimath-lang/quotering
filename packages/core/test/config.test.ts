@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedOrigins, ConfigError, loadConfig } from '../src/index';
+import { allowedOrigins, ConfigError, loadConfig, createSender, publicApiUrl } from '../src/index';
 
 const valid = { DATABASE_URL: 'postgres://app:s3cret-value@localhost:5432/quotering' };
 
@@ -52,6 +52,44 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...valid, NODE_ENV: 'production', WEB_ORIGIN: 'https://app.example.com' }),
     ).toThrow(/SMTP_URL is required/);
+  });
+
+  it('sends no real messages unless a provider is fully configured', () => {
+    const config = loadConfig(valid);
+    expect(config.CHANNEL_PROVIDER).toBe('mock');
+    expect(config.WHATSAPP_ENABLED).toBe(false);
+    expect(createSender(config).provider).toBe('mock');
+    expect(publicApiUrl(config)).toBe(`http://localhost:${config.API_PORT}`);
+
+    expect(() => loadConfig({ ...valid, CHANNEL_PROVIDER: 'twilio' })).toThrow(
+      /TWILIO_ACCOUNT_SID is required[\s\S]*TWILIO_AUTH_TOKEN is required[\s\S]*PUBLIC_API_URL is required/,
+    );
+    const live = loadConfig({
+      ...valid,
+      CHANNEL_PROVIDER: 'twilio',
+      TWILIO_ACCOUNT_SID: 'ACexample',
+      TWILIO_AUTH_TOKEN: 'example-token',
+      PUBLIC_API_URL: 'https://api.example.com',
+      WHATSAPP_ENABLED: 'true',
+    });
+    expect(createSender(live).provider).toBe('twilio');
+    expect(live.WHATSAPP_ENABLED).toBe(true);
+    expect(publicApiUrl(live)).toBe('https://api.example.com');
+  });
+
+  it('refuses a public API address with a trailing slash, or without https in production', () => {
+    expect(() => loadConfig({ ...valid, PUBLIC_API_URL: 'https://api.example.com/' })).toThrow(
+      /PUBLIC_API_URL/,
+    );
+    expect(() =>
+      loadConfig({
+        ...valid,
+        NODE_ENV: 'production',
+        WEB_ORIGIN: 'https://app.example.com',
+        SMTP_URL: 'smtps://u:p@smtp.example.com',
+        PUBLIC_API_URL: 'http://api.example.com',
+      }),
+    ).toThrow(/PUBLIC_API_URL must use https/);
   });
 
   it('builds the origin allowlist without duplicates', () => {
