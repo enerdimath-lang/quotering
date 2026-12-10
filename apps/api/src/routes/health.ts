@@ -4,6 +4,7 @@ import {
   readinessResponseSchema,
 } from '@quotering/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { access } from '../plugins/access';
 
 export const APP_VERSION = '0.1.0';
 
@@ -40,9 +41,13 @@ export const healthRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  app.get('/api/v1/meta', { schema: { response: { 200: metaResponseSchema } } }, async () => ({
-    name: 'quotering-api',
-    version: APP_VERSION,
-    environment: app.deps.config.NODE_ENV,
-  }));
+  app.get(
+    '/api/v1/meta',
+    { config: { access: access.public }, schema: { response: { 200: metaResponseSchema } } },
+    async () => ({
+      name: 'quotering-api',
+      version: APP_VERSION,
+      environment: app.deps.config.NODE_ENV,
+    }),
+  );
 };

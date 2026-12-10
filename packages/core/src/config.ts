@@ -32,6 +32,13 @@ export const configSchema = z.object({
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
   /** Number of proxies in front of the API whose forwarded headers are trusted. 0 for none. */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  /** Sign-in, registration and password-reset attempts allowed per client per 5 minutes. */
+  AUTH_RATE_LIMIT_PER_5_MIN: z.coerce.number().int().min(1).default(20),
+  /** SMTP connection string, for example smtps://user:pass@smtp.example.com. Required in production. */
+  SMTP_URL: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
+  /** Development only: emails are written to this folder when SMTP_URL is not set. */
+  MAIL_OUTBOX_DIR: z.string().min(1).default('./storage/dev-mail'),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
@@ -62,6 +69,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const config = result.data;
   if (config.NODE_ENV === 'production' && !config.WEB_ORIGIN.startsWith('https://')) {
     throw new ConfigError(['WEB_ORIGIN must use https in production']);
+  }
+  if (config.NODE_ENV === 'production' && !config.SMTP_URL) {
+    throw new ConfigError(['SMTP_URL is required in production']);
   }
   return config;
 }

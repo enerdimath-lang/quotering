@@ -1,7 +1,15 @@
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import { allowedOrigins, type AppConfig, type JobQueue, type Logger } from '@quotering/core';
+import {
+  allowedOrigins,
+  type AppConfig,
+  type IdentityDeps,
+  type JobQueue,
+  type Logger,
+  type Mailer,
+} from '@quotering/core';
 import { newId, type Database } from '@quotering/db';
 import Fastify, {
   type FastifyBaseLogger,
@@ -17,7 +25,11 @@ import {
 } from 'fastify-type-provider-zod';
 import type pg from 'pg';
 import { registerErrorHandling } from './errors';
+import { registerAccessControl } from './plugins/access';
+import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { platformRoutes } from './routes/platform';
+import { tenantRoutes } from './routes/tenant';
 
 export interface AppDependencies {
   config: AppConfig;
@@ -25,11 +37,15 @@ export interface AppDependencies {
   pool: pg.Pool;
   db: Database;
   jobs: JobQueue;
+  mailer: Mailer;
+  /** Overridable clock for tests. */
+  now?: () => Date;
 }
 
 declare module 'fastify' {
   interface FastifyInstance {
     deps: AppDependencies;
+    identity: IdentityDeps;
   }
 }
 
@@ -62,6 +78,13 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('deps', deps);
+  app.decorate('identity', {
+    db: deps.db,
+    mailer: deps.mailer,
+    logger: deps.logger,
+    webOrigin: config.WEB_ORIGIN,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
 
   registerErrorHandling(app);
 
@@ -87,7 +110,13 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     allowList: (request) => request.url === '/healthz' || request.url === '/readyz',
   });
 
+  await app.register(cookie);
+  registerAccessControl(app);
+
   await app.register(healthRoutes);
+  await app.register(authRoutes, { prefix: '/api/v1/auth' });
+  await app.register(tenantRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(platformRoutes, { prefix: '/api/v1/platform' });
 
   return app;
 }

@@ -1,9 +1,22 @@
-import { SkipLink } from '@quotering/ui';
-import { NavLink, Outlet } from 'react-router';
+import {
+  okResponseSchema,
+  ROLE_LABELS,
+  roleHasPermission,
+  type MembershipSummary,
+  type MeResponse,
+} from '@quotering/shared';
+import { Button, LoadingState, SkipLink } from '@quotering/ui';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Suspense } from 'react';
+import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { apiRequest } from '../lib/api';
+import { ME_KEY, useSession } from '../lib/session';
 
 export interface NavItem {
   to: string;
   label: string;
+  /** Match the address exactly, for a section's landing page. */
+  end?: boolean;
 }
 
 export interface NavSection {
@@ -12,14 +25,61 @@ export interface NavSection {
 }
 
 /**
- * One definition drives the whole navigation. Later phases filter it by role, plan, feature flag
- * and industry template before rendering.
+ * One function decides the whole navigation from the person's role in the current business.
+ * Later phases extend it with plan, feature flag and industry template. It only hides links:
+ * the API enforces every permission again.
  */
-export const NAVIGATION: NavSection[] = [
-  { title: 'Platform', items: [{ to: '/system', label: 'System status' }] },
-];
+export function buildNavigation(
+  me: MeResponse,
+  membership: MembershipSummary | undefined,
+): NavSection[] {
+  const sections: NavSection[] = [];
+  if (membership && membership.tenantStatus === 'active') {
+    const base = `/t/${membership.tenantId}`;
+    const items: NavItem[] = [{ to: base, label: 'Overview', end: true }];
+    if (roleHasPermission(membership.role, 'members:read')) {
+      items.push({ to: `${base}/team`, label: 'Team' });
+    }
+    if (roleHasPermission(membership.role, 'tenant:update')) {
+      items.push({ to: `${base}/settings`, label: 'Business settings' });
+    }
+    if (roleHasPermission(membership.role, 'audit:read')) {
+      items.push({ to: `${base}/audit`, label: 'Activity log' });
+    }
+    sections.push({ title: 'Business', items });
+  }
+  if (me.user.isPlatformAdmin) {
+    sections.push({
+      title: 'Platform',
+      items: [
+        { to: '/platform/tenants', label: 'Businesses' },
+        { to: '/platform/users', label: 'Users' },
+        { to: '/system', label: 'System status' },
+      ],
+    });
+  }
+  return sections;
+}
 
-export function AppLayout({ navigation = NAVIGATION }: { navigation?: NavSection[] }) {
+export function AppLayout() {
+  const session = useSession();
+  const { me } = session;
+  const { tenantId } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const membership = me.memberships.find((m) => m.tenantId === tenantId) ?? me.memberships[0];
+  const navigation = buildNavigation(me, membership);
+
+  const signOut = useMutation({
+    mutationFn: () =>
+      apiRequest('/api/v1/auth/logout', { method: 'POST', schema: okResponseSchema }),
+    onSettled: () => {
+      // Drop everything fetched for this person before anyone else uses the browser.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] });
+      queryClient.setQueryData(ME_KEY, null);
+    },
+  });
+
   return (
     <div className="qr-shell">
       <SkipLink />
@@ -27,16 +87,37 @@ export function AppLayout({ navigation = NAVIGATION }: { navigation?: NavSection
         <NavLink to="/" className="qr-shell__brand">
           QuoteRing
         </NavLink>
+
+        {me.memberships.length > 1 && membership ? (
+          <div className="qr-field">
+            <label htmlFor="business-switcher" className="qr-nav__section">
+              Business
+            </label>
+            <select
+              id="business-switcher"
+              className="qr-input"
+              value={membership.tenantId}
+              onChange={(event) => void navigate(`/t/${event.target.value}`)}
+            >
+              {me.memberships.map((m) => (
+                <option key={m.tenantId} value={m.tenantId}>
+                  {m.tenantName}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+
         <nav aria-label="Main">
           {navigation.map((section) => (
             <div key={section.title}>
               <p className="qr-nav__section" id={`nav-${section.title}`}>
-                {section.title}
+                {section.title === 'Business' && membership ? membership.tenantName : section.title}
               </p>
               <ul className="qr-nav" aria-labelledby={`nav-${section.title}`}>
                 {section.items.map((item) => (
                   <li key={item.to}>
-                    <NavLink to={item.to} className="qr-nav__link">
+                    <NavLink to={item.to} end={item.end ?? false} className="qr-nav__link">
                       {item.label}
                     </NavLink>
                   </li>
@@ -45,10 +126,25 @@ export function AppLayout({ navigation = NAVIGATION }: { navigation?: NavSection
             </div>
           ))}
         </nav>
+
+        <div className="qr-shell__account">
+          <div>
+            <div>{me.user.name}</div>
+            {membership ? <div className="qr-muted">{ROLE_LABELS[membership.role]}</div> : null}
+          </div>
+          <NavLink to="/account" className="qr-nav__link">
+            Account and security
+          </NavLink>
+          <Button size="sm" loading={signOut.isPending} onClick={() => signOut.mutate()}>
+            Sign out
+          </Button>
+        </div>
       </aside>
       <main id="main-content" className="qr-shell__main" tabIndex={-1}>
         <div className="qr-shell__content">
-          <Outlet />
+          <Suspense fallback={<LoadingState label="Loading page" />}>
+            <Outlet context={session} />
+          </Suspense>
         </div>
       </main>
     </div>

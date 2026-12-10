@@ -1,6 +1,6 @@
 /**
  * Drizzle schema. Tables are added by the phase that first needs them.
- * Every tenant-owned table must use `tenantPolicy()` from ../rls; the migration guard refuses to
- * finish if a table with a `tenant_id` column has no row-level security policy.
+ * Every tenant-owned table must carry a row-level security policy from ../rls; the migration guard
+ * refuses to finish if a table with a `tenant_id` column has none.
  */
-export {};
+export * from './identity';

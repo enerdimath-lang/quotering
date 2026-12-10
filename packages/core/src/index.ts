@@ -4,3 +4,4 @@ export * from './jobRegistry';
 export * from './jobs';
 export * from './logger';
 export * from './redact';
+export * from './identity/index';

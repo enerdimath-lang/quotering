@@ -1,0 +1,240 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  foreignKey,
+  index,
+  jsonb,
+  pgPolicy,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { TENANT_ROLES, type TenantRole } from '@quotering/shared';
+import {
+  appRole,
+  currentTenantId,
+  currentUserId,
+  INVITE_TOKEN_SQL,
+  platformScope,
+  tenantMatch,
+  tenantOrPlatformPolicy,
+} from '../rls';
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+const roleCheck = (column: string) =>
+  sql.raw(`${column} in (${TENANT_ROLES.map((r) => `'${r}'`).join(', ')})`);
+
+/**
+ * A person who can sign in. Not tenant-owned: one user may belong to several businesses.
+ * No row-level security; reachable only through the identity services.
+ */
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey(),
+    /** Stored trimmed and lower-cased. */
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
+    status: text('status').notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('users_email_unique').on(t.email),
+    check('users_email_lowercase', sql`${t.email} = lower(${t.email})`),
+    check('users_status_valid', sql`${t.status} in ('active', 'disabled')`),
+  ],
+);
+
+/** A signed-in browser. Only the SHA-256 hash of the cookie value is stored. */
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Idle expiry. Extended while the session is used. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** Hard limit. Never extended. */
+    absoluteExpiresAt: timestamp('absolute_expires_at', { withTimezone: true }).notNull(),
+    userAgent: text('user_agent'),
+    /** Truncated address (/24 or /48), enough to recognise a device without storing a full IP. */
+    ipPrefix: text('ip_prefix'),
+  },
+  (t) => [
+    uniqueIndex('sessions_token_hash_unique').on(t.tokenHash),
+    index('sessions_user_id_idx').on(t.userId),
+  ],
+);
+
+/** Single-use tokens for email verification and password reset. Stored hashed. */
+export const authTokens = pgTable(
+  'auth_tokens',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('auth_tokens_token_hash_unique').on(t.tokenHash),
+    index('auth_tokens_user_purpose_idx').on(t.userId, t.purpose),
+    check('auth_tokens_purpose_valid', sql`${t.purpose} in ('verify_email', 'reset_password')`),
+  ],
+);
+
+/** A business account. */
+export const tenants = pgTable(
+  'tenants',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    /** Used in public URLs. Lower-case letters, digits and dashes. */
+    slug: text('slug').notNull(),
+    status: text('status').notNull().default('active'),
+    suspendedReason: text('suspended_reason'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('tenants_slug_unique').on(t.slug),
+    check('tenants_slug_format', sql`${t.slug} ~ '^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$'`),
+    check('tenants_status_valid', sql`${t.status} in ('active', 'suspended')`),
+    pgPolicy('tenant_self', {
+      as: 'permissive',
+      for: 'all',
+      to: appRole,
+      using: sql`${t.id} = ${currentTenantId} or ${platformScope}`,
+      withCheck: sql`${t.id} = ${currentTenantId} or ${platformScope}`,
+    }),
+    // A signed-in user may read the businesses they belong to, to choose one.
+    pgPolicy('member_read', {
+      as: 'permissive',
+      for: 'select',
+      to: appRole,
+      using: sql`exists (select 1 from memberships m where m.tenant_id = ${t.id} and m.user_id = ${currentUserId})`,
+    }),
+  ],
+);
+
+/** A user's role in one business. */
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').$type<TenantRole>().notNull(),
+    status: text('status').notNull().default('active'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('memberships_tenant_user_unique').on(t.tenantId, t.userId),
+    unique('memberships_tenant_id_unique').on(t.tenantId, t.id),
+    index('memberships_user_id_idx').on(t.userId),
+    check('memberships_role_valid', roleCheck('role')),
+    check('memberships_status_valid', sql`${t.status} in ('active', 'disabled')`),
+    tenantOrPlatformPolicy(),
+    pgPolicy('own_memberships', {
+      as: 'permissive',
+      for: 'select',
+      to: appRole,
+      using: sql`${t.userId} = ${currentUserId}`,
+    }),
+  ],
+);
+
+/** An invitation to join a business. The emailed token is stored hashed. */
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role').$type<TenantRole>().notNull(),
+    tokenHash: text('token_hash').notNull(),
+    invitedByUserId: uuid('invited_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('invitations_token_hash_unique').on(t.tokenHash),
+    // One open invitation per address per business.
+    uniqueIndex('invitations_open_unique')
+      .on(t.tenantId, t.email)
+      .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+    check('invitations_email_lowercase', sql`${t.email} = lower(${t.email})`),
+    check('invitations_role_valid', roleCheck('role')),
+    tenantOrPlatformPolicy(),
+    // Whoever holds the token may read that one invitation before they have any membership.
+    pgPolicy('by_token', {
+      as: 'permissive',
+      for: 'select',
+      to: appRole,
+      using: sql`${t.tokenHash} = ${sql.raw(INVITE_TOKEN_SQL)}`,
+    }),
+  ],
+);
+
+/**
+ * Append-only record of security-relevant actions. `tenant_id` is null for events that happen
+ * outside any business (failed sign-in, platform actions on users).
+ */
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id'),
+    actorUserId: uuid('actor_user_id'),
+    /** `area.action`, for example `member.role_changed`. */
+    action: text('action').notNull(),
+    targetType: text('target_type'),
+    targetId: text('target_id'),
+    /** Structured, non-sensitive context. Never message bodies, tokens or full addresses. */
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    ipPrefix: text('ip_prefix'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('audit_events_tenant_created_idx').on(t.tenantId, t.createdAt.desc(), t.id.desc()),
+    index('audit_events_actor_idx').on(t.actorUserId, t.createdAt.desc()),
+    foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }).onDelete('cascade'),
+    pgPolicy('tenant_isolation', {
+      as: 'permissive',
+      for: 'all',
+      to: appRole,
+      using: sql`${tenantMatch} or ${platformScope}`,
+      // Events without a tenant can be written from any scope, but read only by the platform.
+      withCheck: sql`${tenantMatch} or ${platformScope} or ${t.tenantId} is null`,
+    }),
+  ],
+);

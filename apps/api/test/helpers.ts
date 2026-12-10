@@ -1,4 +1,5 @@
-import { createLogger, JobQueue, loadConfig, type AppConfig } from '@quotering/core';
+import type { InjectOptions } from 'fastify';
+import { createLogger, JobQueue, loadConfig, MemoryMailer, type AppConfig } from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
 import { testUrls } from '@quotering/db/testing';
 import type pg from 'pg';
@@ -8,6 +9,7 @@ export interface TestApp {
   app: App;
   pool: pg.Pool;
   jobs: JobQueue;
+  mailer: MemoryMailer;
   config: AppConfig;
   close: () => Promise<void>;
 }
@@ -16,6 +18,8 @@ export interface TestAppOptions {
   env?: Record<string, string>;
   /** Replace the pool, for example with one that cannot connect. */
   pool?: pg.Pool;
+  /** Fixed clock, for expiry tests. */
+  now?: () => Date;
   /** Register extra routes before the app is ready. */
   configure?: (app: App) => void | Promise<void>;
 }
@@ -27,25 +31,154 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     LOG_LEVEL: 'silent',
     DATABASE_URL: appUrl,
     WEB_ORIGIN: 'http://localhost:5173',
-    RATE_LIMIT_PER_MINUTE: '1000',
+    RATE_LIMIT_PER_MINUTE: '10000',
+    AUTH_RATE_LIMIT_PER_5_MIN: '10000',
     ...options.env,
   });
   const logger = createLogger({ name: 'api-test', level: 'silent' });
   const pool = options.pool ?? createPool(appUrl, { max: 4 });
   const jobs = new JobQueue({ connectionString: appUrl, logger, max: 2 });
   await jobs.start();
-  const app = await buildApp({ config, logger, pool, db: createDatabase(pool), jobs });
+  const mailer = new MemoryMailer();
+  const app = await buildApp({
+    config,
+    logger,
+    pool,
+    db: createDatabase(pool),
+    jobs,
+    mailer,
+    ...(options.now ? { now: options.now } : {}),
+  });
   await options.configure?.(app);
   await app.ready();
   return {
     app,
     pool,
     jobs,
+    mailer,
     config,
     close: async () => {
       await app.close();
       await jobs.stop();
       await pool.end().catch(() => undefined);
     },
+  };
+}
+
+// ---- Identity helpers ----
+
+let counter = 0;
+export const uniqueEmail = (label = 'user') =>
+  `${label}-${Date.now().toString(36)}-${(counter += 1)}-${Math.random().toString(36).slice(2, 8)}@example.test`;
+
+export const STRONG_PASSWORD = 'correct horse battery staple 42';
+
+export interface Actor {
+  cookie: string;
+  email: string;
+  password: string;
+  userId: string;
+  tenantId: string;
+}
+
+/** Extracts the session cookie pair (`name=value`) from a response. */
+export function sessionCookie(response: {
+  cookies: Array<{ name: string; value: string }>;
+}): string {
+  const found = response.cookies.find((c) => c.name.endsWith('qr_session'));
+  if (!found?.value) throw new Error('No session cookie was set');
+  return `${found.name}=${found.value}`;
+}
+
+export function tokenFromMail(mail: { text: string } | undefined): string {
+  const match = mail ? /token=([\w%.~-]+)/.exec(mail.text) : null;
+  if (!match?.[1]) throw new Error('No token link in mail');
+  return decodeURIComponent(match[1]);
+}
+
+/** Sends a request the way the web app does: with the CSRF header, and a cookie when given. */
+export function call(
+  t: TestApp,
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  url: string,
+  options: { cookie?: string | undefined; body?: unknown; headers?: Record<string, string> } = {},
+) {
+  const request: InjectOptions = {
+    method,
+    url,
+    headers: {
+      'x-quotering-csrf': '1',
+      ...(options.cookie ? { cookie: options.cookie } : {}),
+      ...options.headers,
+    },
+    ...(options.body !== undefined ? { payload: options.body as object } : {}),
+  };
+  return t.app.inject(request);
+}
+
+/** Registers a new user with a new business and returns their session. */
+export async function signUp(
+  t: TestApp,
+  overrides: { email?: string; businessName?: string; name?: string } = {},
+): Promise<Actor> {
+  const email = overrides.email ?? uniqueEmail('owner');
+  const response = await call(t, 'POST', '/api/v1/auth/register', {
+    body: {
+      name: overrides.name ?? 'Olivia Owner',
+      email,
+      password: STRONG_PASSWORD,
+      businessName:
+        overrides.businessName ?? `Acme Plumbing ${Math.random().toString(36).slice(2, 8)}`,
+    },
+  });
+  if (response.statusCode !== 201) {
+    throw new Error(`Sign-up failed: ${response.statusCode} ${response.body}`);
+  }
+  const body = response.json<{ user: { id: string }; memberships: Array<{ tenantId: string }> }>();
+  const tenantId = body.memberships[0]?.tenantId;
+  if (!tenantId) throw new Error('Sign-up returned no membership');
+  return {
+    cookie: sessionCookie(response),
+    email,
+    password: STRONG_PASSWORD,
+    userId: body.user.id,
+    tenantId,
+  };
+}
+
+/** Invites a new person into the owner's business and accepts as a brand-new account. */
+export async function addMember(
+  t: TestApp,
+  owner: Actor,
+  role: 'owner' | 'admin' | 'dispatcher' | 'technician' | 'analyst',
+): Promise<Actor & { membershipId: string }> {
+  const email = uniqueEmail(role);
+  const invite = await call(t, 'POST', `/api/v1/t/${owner.tenantId}/invitations`, {
+    cookie: owner.cookie,
+    body: { email, role },
+  });
+  if (invite.statusCode !== 201)
+    throw new Error(`Invite failed: ${invite.statusCode} ${invite.body}`);
+  const token = tokenFromMail(t.mailer.last(email));
+  const accept = await call(t, 'POST', '/api/v1/auth/invitations/accept', {
+    body: { token, name: `Test ${role}`, password: STRONG_PASSWORD },
+  });
+  if (accept.statusCode !== 200)
+    throw new Error(`Accept failed: ${accept.statusCode} ${accept.body}`);
+  const cookie = sessionCookie(accept);
+  const members = await call(t, 'GET', `/api/v1/t/${owner.tenantId}/members`, {
+    cookie: owner.cookie,
+  });
+  const member = members
+    .json<{ items: Array<{ id: string; userId: string; email: string }> }>()
+    .items.find((m) => m.email === email);
+  if (!member) throw new Error('New member not listed');
+  return {
+    cookie,
+    email,
+    password: STRONG_PASSWORD,
+    userId: member.userId,
+    tenantId: owner.tenantId,
+    membershipId: member.id,
   };
 }

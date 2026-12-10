@@ -39,9 +39,19 @@ describe('loadConfig', () => {
       loadConfig({ ...valid, NODE_ENV: 'production', WEB_ORIGIN: 'http://app.example.com' }),
     ).toThrow(/https/);
     expect(
-      loadConfig({ ...valid, NODE_ENV: 'production', WEB_ORIGIN: 'https://app.example.com' })
-        .WEB_ORIGIN,
+      loadConfig({
+        ...valid,
+        NODE_ENV: 'production',
+        WEB_ORIGIN: 'https://app.example.com',
+        SMTP_URL: 'smtps://u:p@smtp.example.com',
+      }).WEB_ORIGIN,
     ).toBe('https://app.example.com');
+  });
+
+  it('requires a mail server in production', () => {
+    expect(() =>
+      loadConfig({ ...valid, NODE_ENV: 'production', WEB_ORIGIN: 'https://app.example.com' }),
+    ).toThrow(/SMTP_URL is required/);
   });
 
   it('builds the origin allowlist without duplicates', () => {

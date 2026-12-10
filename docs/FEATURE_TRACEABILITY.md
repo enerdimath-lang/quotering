@@ -5,20 +5,20 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## ON: business onboarding and configuration
 
-| ID    | Requirement                | Phase | Status  | Test reference | Notes                        |
-| ----- | -------------------------- | ----- | ------- | -------------- | ---------------------------- |
-| ON-01 | Business registration      | 2     | planned |                |                              |
-| ON-02 | Business profile           | 3     | planned |                |                              |
-| ON-03 | Industry selection         | 3     | planned |                |                              |
-| ON-04 | Service template selection | 3     | planned |                |                              |
-| ON-05 | Service management         | 3     | planned |                |                              |
-| ON-06 | Service areas              | 3     | planned |                |                              |
-| ON-07 | Business hours             | 3     | planned |                |                              |
-| ON-08 | Team management            | 3     | planned |                |                              |
-| ON-09 | Pricing configuration      | 3     | planned |                | Structure in 3, engine in 8  |
-| ON-10 | AI configuration           | 3     | planned |                | Storage in 3, behaviour in 6 |
-| ON-11 | Emergency configuration    | 3     | planned |                |                              |
-| ON-12 | Test mode                  | 3     | planned |                |                              |
+| ID    | Requirement                | Phase | Status  | Test reference                                                  | Notes                                              |
+| ----- | -------------------------- | ----- | ------- | --------------------------------------------------------------- | -------------------------------------------------- |
+| ON-01 | Business registration      | 2     | done    | `apps/api/test/auth.test.ts`, `apps/web/test/identity.test.tsx` | Account, business and owner membership in one step |
+| ON-02 | Business profile           | 3     | planned |                                                                 |                                                    |
+| ON-03 | Industry selection         | 3     | planned |                                                                 |                                                    |
+| ON-04 | Service template selection | 3     | planned |                                                                 |                                                    |
+| ON-05 | Service management         | 3     | planned |                                                                 |                                                    |
+| ON-06 | Service areas              | 3     | planned |                                                                 |                                                    |
+| ON-07 | Business hours             | 3     | planned |                                                                 |                                                    |
+| ON-08 | Team management            | 3     | planned |                                                                 |                                                    |
+| ON-09 | Pricing configuration      | 3     | planned |                                                                 | Structure in 3, engine in 8                        |
+| ON-10 | AI configuration           | 3     | planned |                                                                 | Storage in 3, behaviour in 6                       |
+| ON-11 | Emergency configuration    | 3     | planned |                                                                 |                                                    |
+| ON-12 | Test mode                  | 3     | planned |                                                                 |                                                    |
 
 ## LC: universal lead capture
 
@@ -212,23 +212,23 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## AD: admin, security and platform management
 
-| ID    | Requirement                  | Phase | Status  | Test reference | Notes                        |
-| ----- | ---------------------------- | ----- | ------- | -------------- | ---------------------------- |
-| AD-01 | Platform admin               | 2     | planned |                | Extended in 12               |
-| AD-02 | Multi-tenant management      | 2     | planned |                |                              |
-| AD-03 | User management              | 2     | planned |                |                              |
-| AD-04 | Role-based access            | 2     | planned |                |                              |
-| AD-05 | Subscription management      | 12    | planned |                |                              |
-| AD-06 | Usage management             | 12    | planned |                |                              |
-| AD-07 | Audit logs                   | 2     | planned |                | Search and export in 12      |
-| AD-08 | API security                 | 2     | planned |                | Foundations in 1             |
-| AD-09 | Data isolation               | 2     | planned |                | Mechanism in 1               |
-| AD-10 | Data encryption              | 12    | planned |                | Credential encryption from 7 |
-| AD-11 | Consent management           | 5     | planned |                |                              |
-| AD-12 | Opt-out management           | 5     | planned |                |                              |
-| AD-13 | Data retention               | 12    | planned |                | Evidence retention in 8      |
-| AD-14 | Integration error monitoring | 10    | planned |                |                              |
-| AD-15 | Background job monitoring    | 12    | planned |                | Queue from 1                 |
-| AD-16 | Backup and recovery          | 12    | planned |                |                              |
-| AD-17 | Feature flags                | 12    | planned |                |                              |
-| AD-18 | Template management          | 12    | planned |                | Template data from 3         |
+| ID    | Requirement                  | Phase | Status  | Test reference                                                                    | Notes                                                                       |
+| ----- | ---------------------------- | ----- | ------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| AD-01 | Platform admin               | 2     | partial | `apps/api/test/platform.test.ts`                                                  | Role granted by CLI only; console lists, suspends, disables. Extended in 12 |
+| AD-02 | Multi-tenant management      | 2     | done    | `apps/api/test/platform.test.ts`, `apps/api/test/tenant-isolation.test.ts`        | Suspend and reactivate, with reason and audit                               |
+| AD-03 | User management              | 2     | done    | `apps/api/test/roles.test.ts`, `apps/api/test/invitations.test.ts`                | Invite, change role, pause, remove                                          |
+| AD-04 | Role-based access            | 2     | done    | `apps/api/test/roles.test.ts`, `apps/api/test/access.test.ts`                     | Five roles; every route declares its permission                             |
+| AD-05 | Subscription management      | 12    | planned |                                                                                   |                                                                             |
+| AD-06 | Usage management             | 12    | planned |                                                                                   |                                                                             |
+| AD-07 | Audit logs                   | 2     | partial | `apps/api/test/audit.test.ts`                                                     | Append-only log and tenant view. Search and export in 12                    |
+| AD-08 | API security                 | 2     | partial | `apps/api/test/auth.test.ts`, `apps/api/test/access.test.ts`                      | Sessions, CSRF, rate limits, fail-closed routes. Webhook signing in 4       |
+| AD-09 | Data isolation               | 2     | done    | `packages/db/test/identity-rls.test.ts`, `apps/api/test/tenant-isolation.test.ts` | Row-level security plus API checks; migration fails on an unprotected table |
+| AD-10 | Data encryption              | 12    | planned |                                                                                   | Credential encryption from 7                                                |
+| AD-11 | Consent management           | 5     | planned |                                                                                   |                                                                             |
+| AD-12 | Opt-out management           | 5     | planned |                                                                                   |                                                                             |
+| AD-13 | Data retention               | 12    | planned |                                                                                   | Evidence retention in 8                                                     |
+| AD-14 | Integration error monitoring | 10    | planned |                                                                                   |                                                                             |
+| AD-15 | Background job monitoring    | 12    | planned |                                                                                   | Queue from 1                                                                |
+| AD-16 | Backup and recovery          | 12    | planned |                                                                                   |                                                                             |
+| AD-17 | Feature flags                | 12    | planned |                                                                                   |                                                                             |
+| AD-18 | Template management          | 12    | planned |                                                                                   | Template data from 3                                                        |

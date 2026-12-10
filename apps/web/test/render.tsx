@@ -15,19 +15,42 @@ export function renderApp(path = '/') {
   );
 }
 
-/** Stubs `fetch` with canned JSON responses keyed by path. Unknown paths fail the test loudly. */
-export function mockApi(routes: Record<string, { status?: number; body: unknown } | Error>) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const path =
+export type MockRoute =
+  | { status?: number; body: unknown }
+  | Error
+  | ((body: unknown) => { status?: number; body: unknown });
+
+export interface RecordedCall {
+  method: string;
+  path: string;
+  body: unknown;
+  headers: Record<string, string>;
+}
+
+/**
+ * Stubs `fetch` with canned JSON responses. Keys are a path (any method) or "METHOD path"; the
+ * query string is ignored when matching. Unknown requests fail the test loudly. Returns the list
+ * of calls made, so tests can assert on what was sent.
+ */
+export function mockApi(routes: Record<string, MockRoute>) {
+  const calls: RecordedCall[] = [];
+  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url =
       typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
-    const route = routes[path];
-    if (!route) throw new Error(`Unexpected request to ${path}`);
+    const path = url.split('?')[0] ?? url;
+    const method = init?.method ?? 'GET';
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    calls.push({ method, path, body, headers: (init?.headers ?? {}) as Record<string, string> });
+    const route = routes[`${method} ${path}`] ?? routes[path];
+    if (!route) throw new Error(`Unexpected request: ${method} ${path}`);
     if (route instanceof Error) throw route;
-    return new Response(JSON.stringify(route.body), {
-      status: route.status ?? 200,
+    const result = typeof route === 'function' ? route(body) : route;
+    return new Response(JSON.stringify(result.body), {
+      status: result.status ?? 200,
       headers: { 'content-type': 'application/json' },
     });
   });
+  return Object.assign(spy, { calls });
 }
 
 /** Runs axe against the rendered document. Color contrast needs real layout, so it is skipped here. */

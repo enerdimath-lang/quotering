@@ -184,6 +184,14 @@ export class JobQueue {
   }
 
   /**
+   * Runs a job on a cron schedule (UTC). Safe to call on every start: the schedule is replaced,
+   * and however many workers run, each tick produces one job. Requires `supervise: true`.
+   */
+  async schedule<T>(job: JobDefinition<T>, cron: string, data: T): Promise<void> {
+    await this.boss.schedule(job.name, cron, job.schema.parse(data) as object, { tz: 'UTC' });
+  }
+
+  /**
    * Registers a handler. A thrown error fails the attempt; the queue retries with backoff and
    * moves the job to the dead-letter queue after the last attempt. A payload that does not match
    * the schema can never succeed, so it is failed without the handler running.
