@@ -1,5 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { lazy } from 'react';
+import { LoadingState } from '@quotering/ui';
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
@@ -58,6 +59,18 @@ const AlertsPage = lazy(() =>
 const SkillsPage = lazy(() =>
   import('./pages/setup/AlertsPage').then((m) => ({ default: m.SkillsPage })),
 );
+const LeadsPage = lazy(() =>
+  import('./pages/leads/LeadsPage').then((m) => ({ default: m.LeadsPage })),
+);
+const LeadDetailPage = lazy(() =>
+  import('./pages/leads/LeadDetailPage').then((m) => ({ default: m.LeadDetailPage })),
+);
+const DuplicatesPage = lazy(() =>
+  import('./pages/leads/LeadDetailPage').then((m) => ({ default: m.DuplicatesPage })),
+);
+const RequestPage = lazy(() =>
+  import('./pages/public/RequestPage').then((m) => ({ default: m.RequestPage })),
+);
 
 export function App({ queryClient }: { queryClient: QueryClient }) {
   return (
@@ -72,12 +85,25 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
           <Route path="invite" element={<InvitePage />} />
         </Route>
 
+        {/* The public request form of a business. No account is needed. */}
+        <Route
+          path="r/:slug"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <RequestPage />
+            </Suspense>
+          }
+        />
+
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
             <Route path="account" element={<AccountPage />} />
             <Route path="t/:tenantId" element={<TenantGate />}>
               <Route index element={<OverviewPage />} />
+              <Route path="leads" element={<LeadsPage />} />
+              <Route path="leads/:leadId" element={<LeadDetailPage />} />
+              <Route path="duplicates" element={<DuplicatesPage />} />
               <Route path="team" element={<TeamPage />} />
               <Route path="settings" element={<BusinessSettingsPage />} />
               <Route path="setup" element={<SetupPage />} />

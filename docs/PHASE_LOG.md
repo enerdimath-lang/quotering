@@ -158,3 +158,62 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens. No approved design files were provided.
 - **Git:** branch `feature/phase-03-onboarding`, commit `feat(onboarding): add business setup and service templates`.
 - **Next:** Phase 4, lead capture and management.
+
+## Phase 4: lead capture and management (2026-12-10)
+
+- **Outcome:** a customer can ask a business for work through its public request page, and the team can see, search,
+  assign and work every lead with its full history. Repeat customers are recognised, and possible duplicates are put
+  in front of a person instead of being merged by the system.
+- **Features:** LC-05, LC-12 to LC-16, MK-01 and DB-05 done. DB-06 partial.
+- **Decisions:**
+  - A contact belongs to one business. The same person contacting two businesses is two unrelated contacts.
+  - Matching: the same phone number always joins the existing contact. The same email joins it unless the phone
+    numbers disagree. Same email with a different phone, phone and email pointing at two contacts, and same name with
+    the same postal code are uncertain: the contacts stay apart and the pair goes to a review queue.
+  - A merge deletes nothing. Requests, phone numbers, emails, consent answers and history move to the kept contact,
+    and the other is marked as merged into it. A dismissed pair is not raised again.
+  - The public page names the business by the slug in its address and by nothing else. A new row-level security
+    policy lets a transaction that presents a slug read that one active business; it opens no other table.
+  - The public endpoint answers 202 with the same body whether the request was stored, was a repeat, or was
+    discarded as automated. A filled trap field or a form sent in under 2.5 seconds is discarded and nothing is stored.
+  - Each form visit carries a request key. The same key creates one lead, also when sent twice at the same moment.
+  - Consent is required on the public form, and the exact sentence shown is stored with the answer.
+  - Leads created while the business is in test mode are marked as test leads, so later reports can leave them out.
+  - Requests are serialised per phone number and per email with transaction-level advisory locks, so two requests
+    arriving together cannot both conclude that the contact is new.
+- **Files:** `packages/shared/src/leads.ts`; `packages/db/src/schema/leads.ts`, `packages/db/src/{tenancy,rls}.ts`;
+  `packages/core/src/leads/{intake,leads,duplicates}.ts`; `apps/api/src/routes/{leads,public}.ts`;
+  `apps/web/src/pages/leads/*`, `apps/web/src/pages/public/RequestPage.tsx`.
+- **Database:** migration `0003_leads` adds `contacts`, `contact_identities`, `consent_records`, `leads`,
+  `timeline_events` and `duplicate_candidates` under forced row-level security with same-business foreign keys, and
+  the `public_by_slug` read policy on `tenants`. Applied to `quotering` and `quotering_test`.
+- **API:** public: `GET /api/v1/public/b/:slug/request-form`, `POST /api/v1/public/b/:slug/requests`. Under
+  `/api/v1/t/:tenantId`: `leads` (list, create), `leads/counts`, `leads/:id` (detail, status), `leads/:id/assignee`,
+  `leads/:id/notes`, `duplicates`, `duplicates/:id/merge`, `duplicates/:id/dismiss`.
+- **Configuration:** `PUBLIC_FORM_RATE_LIMIT_PER_10_MIN` (default 10 per address), documented in `.env.example`.
+- **Checks:** Prettier clean, ESLint 0 problems, TypeScript 0 errors, 536 tests in 30 files passed (49 new API tests for
+  leads, 24 new web tests, 14 new database tests, 11 shared rule tests), API, worker and web builds succeeded. The
+  first full run of the suite failed with eight timeouts in eight unrelated files at the same moment, because the
+  development machine went to sleep during the run; the rerun passed in 49 seconds. Not run this phase: a live test
+  against the built API in a browser.
+- **Security checks (all automated):** a tenant id, status or test flag sent with a public request is ignored; a
+  suspended, unknown or malformed slug answers 404 and stores nothing; the form needs the CSRF header, has a 16 kB
+  body limit and a per-address rate limit; hostile text in a name or message is stored and shown as plain text; search
+  text is matched as text, not as a pattern or SQL; every lead and duplicate route answers 404 to a member of another
+  business, including by naming a lead or duplicate of that business under one's own path, with the data unchanged
+  afterwards; a cursor from one business returns nothing from another; a contact is never matched across businesses;
+  the database refuses a lead, phone number or history entry that points at another business's contact; technicians
+  and analysts can neither read nor change leads; note text stays out of the audit log.
+- **Known limitations:**
+  - The form is a page hosted by QuoteRing. A snippet to embed it on a business's own website is not built; it needs
+    a per-business list of allowed sites.
+  - Bot protection is a trap field, a timing check and a rate limit. There is no CAPTCHA. The rate limit counts per
+    API process, like the others.
+  - Name matching compares whole names exactly after removing case and accents. Nicknames and typing mistakes are
+    not recognised.
+  - A merge cannot be undone from the screen. The audit log records what was merged.
+  - There is no customer list, and a customer's name and details cannot be edited yet.
+  - Assigning a lead does not notify anyone yet. Notifications arrive with messaging.
+  - The web screens use the interim design tokens. No approved design files were provided.
+- **Git:** branch `feature/phase-04-leads`, commit `feat(leads): add lead capture, timeline and duplicate review`.
+- **Next:** Phase 5, telephony and missed-call recovery.

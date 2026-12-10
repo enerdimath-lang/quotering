@@ -34,6 +34,8 @@ export const configSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   /** Sign-in, registration and password-reset attempts allowed per client per 5 minutes. */
   AUTH_RATE_LIMIT_PER_5_MIN: z.coerce.number().int().min(1).default(20),
+  /** Requests one address may send through a public request form in ten minutes. */
+  PUBLIC_FORM_RATE_LIMIT_PER_10_MIN: z.coerce.number().int().min(1).default(10),
   /** SMTP connection string, for example smtps://user:pass@smtp.example.com. Required in production. */
   SMTP_URL: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
