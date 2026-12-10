@@ -41,12 +41,33 @@ export function buildNavigation(
       items.push({ to: `${base}/team`, label: 'Team' });
     }
     if (roleHasPermission(membership.role, 'tenant:update')) {
-      items.push({ to: `${base}/settings`, label: 'Business settings' });
+      items.push({ to: `${base}/settings`, label: 'Business details' });
     }
     if (roleHasPermission(membership.role, 'audit:read')) {
       items.push({ to: `${base}/audit`, label: 'Activity log' });
     }
     sections.push({ title: 'Business', items });
+
+    const has = (permission: Parameters<typeof roleHasPermission>[1]) =>
+      roleHasPermission(membership.role, permission);
+    const setup: NavItem[] = [];
+    if (has('settings:read')) {
+      setup.push(
+        { to: `${base}/setup`, label: 'Getting started' },
+        { to: `${base}/services`, label: 'Services' },
+        { to: `${base}/hours`, label: 'Opening hours' },
+        { to: `${base}/service-area`, label: 'Service area' },
+      );
+    }
+    if (has('pricing:read')) setup.push({ to: `${base}/pricing`, label: 'Pricebook' });
+    if (has('settings:read')) {
+      setup.push(
+        { to: `${base}/assistant`, label: 'Assistant' },
+        { to: `${base}/alerts`, label: 'Emergencies and alerts' },
+      );
+      if (has('members:read')) setup.push({ to: `${base}/skills`, label: 'Team skills' });
+    }
+    if (setup.length > 0) sections.push({ title: 'Setup', items: setup });
   }
   if (me.user.isPlatformAdmin) {
     sections.push({

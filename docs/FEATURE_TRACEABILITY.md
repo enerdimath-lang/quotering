@@ -5,20 +5,20 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## ON: business onboarding and configuration
 
-| ID    | Requirement                | Phase | Status  | Test reference                                                  | Notes                                              |
-| ----- | -------------------------- | ----- | ------- | --------------------------------------------------------------- | -------------------------------------------------- |
-| ON-01 | Business registration      | 2     | done    | `apps/api/test/auth.test.ts`, `apps/web/test/identity.test.tsx` | Account, business and owner membership in one step |
-| ON-02 | Business profile           | 3     | planned |                                                                 |                                                    |
-| ON-03 | Industry selection         | 3     | planned |                                                                 |                                                    |
-| ON-04 | Service template selection | 3     | planned |                                                                 |                                                    |
-| ON-05 | Service management         | 3     | planned |                                                                 |                                                    |
-| ON-06 | Service areas              | 3     | planned |                                                                 |                                                    |
-| ON-07 | Business hours             | 3     | planned |                                                                 |                                                    |
-| ON-08 | Team management            | 3     | planned |                                                                 |                                                    |
-| ON-09 | Pricing configuration      | 3     | planned |                                                                 | Structure in 3, engine in 8                        |
-| ON-10 | AI configuration           | 3     | planned |                                                                 | Storage in 3, behaviour in 6                       |
-| ON-11 | Emergency configuration    | 3     | planned |                                                                 |                                                    |
-| ON-12 | Test mode                  | 3     | planned |                                                                 |                                                    |
+| ID    | Requirement                | Phase | Status  | Test reference                                                         | Notes                                                                               |
+| ----- | -------------------------- | ----- | ------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ON-01 | Business registration      | 2     | done    | `apps/api/test/auth.test.ts`, `apps/web/test/identity.test.tsx`        | Account, business and owner membership in one step                                  |
+| ON-02 | Business profile           | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`          | Profile, locations, time zone, currency                                             |
+| ON-03 | Industry selection         | 3     | done    | `apps/api/test/setup.test.ts`                                          | Trade stored on the profile; drives the suggested template                          |
+| ON-04 | Service template selection | 3     | done    | `apps/api/test/setup.test.ts`, `packages/core/test/templates.test.ts`  | Versioned data; applying again adds only what is missing                            |
+| ON-05 | Service management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`          | Services and intake questions                                                       |
+| ON-06 | Service areas              | 3     | done    | `apps/api/test/setup.test.ts`, `packages/shared/test/business.test.ts` | Postal codes, postal areas and cities. No radius or map areas                       |
+| ON-07 | Business hours             | 3     | done    | `apps/api/test/setup.test.ts`, `packages/shared/test/hours.test.ts`    | Weekly hours and holidays in the business time zone. No overnight spans             |
+| ON-08 | Team management            | 3     | done    | `apps/api/test/setup.test.ts`, `apps/api/test/invitations.test.ts`     | Invitations and roles from Phase 2; skills per member added                         |
+| ON-09 | Pricing configuration      | 3     | partial | `apps/api/test/setup.test.ts`, `packages/db/test/business-rls.test.ts` | Pricebook structure done; engine in 8                                               |
+| ON-10 | AI configuration           | 3     | partial | `apps/api/test/setup.test.ts`                                          | Settings stored and validated; behaviour in 6                                       |
+| ON-11 | Emergency configuration    | 3     | partial | `apps/api/test/setup.test.ts`                                          | Contacts, order and keywords stored; escalation itself in 6 and 7                   |
+| ON-12 | Test mode                  | 3     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`          | Mode and activation checklist done; later phases must honour test mode when sending |
 
 ## LC: universal lead capture
 
@@ -171,25 +171,25 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## DB: contractor dashboard and business management
 
-| ID    | Requirement             | Phase | Status  | Test reference | Notes        |
-| ----- | ----------------------- | ----- | ------- | -------------- | ------------ |
-| DB-01 | Dashboard overview      | 9     | planned |                |              |
-| DB-02 | Recovered leads         | 9     | planned |                |              |
-| DB-03 | Missed calls            | 5     | planned |                |              |
-| DB-04 | Live inbox              | 6     | planned |                |              |
-| DB-05 | Lead management         | 4     | planned |                |              |
-| DB-06 | Customer management     | 4     | planned |                |              |
-| DB-07 | Job management          | 7     | planned |                |              |
-| DB-08 | Quote management        | 8     | planned |                |              |
-| DB-09 | Appointment management  | 7     | planned |                |              |
-| DB-10 | Photo inspection viewer | 8     | planned |                |              |
-| DB-11 | Team management         | 3     | planned |                |              |
-| DB-12 | Service management      | 3     | planned |                |              |
-| DB-13 | Pricing management      | 8     | planned |                | Basics in 3  |
-| DB-14 | AI settings             | 6     | planned |                | Storage in 3 |
-| DB-15 | Notification settings   | 3     | planned |                |              |
-| DB-16 | Business settings       | 3     | planned |                |              |
-| DB-17 | Location management     | 3     | planned |                |              |
+| ID    | Requirement             | Phase | Status  | Test reference                                                   | Notes                                                         |
+| ----- | ----------------------- | ----- | ------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
+| DB-01 | Dashboard overview      | 9     | planned |                                                                  |                                                               |
+| DB-02 | Recovered leads         | 9     | planned |                                                                  |                                                               |
+| DB-03 | Missed calls            | 5     | planned |                                                                  |                                                               |
+| DB-04 | Live inbox              | 6     | planned |                                                                  |                                                               |
+| DB-05 | Lead management         | 4     | planned |                                                                  |                                                               |
+| DB-06 | Customer management     | 4     | planned |                                                                  |                                                               |
+| DB-07 | Job management          | 7     | planned |                                                                  |                                                               |
+| DB-08 | Quote management        | 8     | planned |                                                                  |                                                               |
+| DB-09 | Appointment management  | 7     | planned |                                                                  |                                                               |
+| DB-10 | Photo inspection viewer | 8     | planned |                                                                  |                                                               |
+| DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx` | Team page from Phase 2 plus skills                            |
+| DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    |                                                               |
+| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    | Add, list and remove prices; engine and editing in place in 8 |
+| DB-14 | AI settings             | 6     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    | Settings screen done; behaviour in 6                          |
+| DB-15 | Notification settings   | 3     | partial | `apps/api/test/setup.test.ts`                                    | Preferences stored; sending in later phases                   |
+| DB-16 | Business settings       | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    |                                                               |
+| DB-17 | Location management     | 3     | done    | `apps/api/test/setup.test.ts`                                    | Add and remove on screen; edit through the API                |
 
 ## AN: analytics and revenue intelligence
 
@@ -231,4 +231,4 @@ test reference exists and passes. Updated at the end of every phase.
 | AD-15 | Background job monitoring    | 12    | planned |                                                                                   | Queue from 1                                                                |
 | AD-16 | Backup and recovery          | 12    | planned |                                                                                   |                                                                             |
 | AD-17 | Feature flags                | 12    | planned |                                                                                   |                                                                             |
-| AD-18 | Template management          | 12    | planned |                                                                                   | Template data from 3                                                        |
+| AD-18 | Template management          | 12    | partial | `packages/core/test/templates.test.ts`                                            | Four templates as versioned data; admin screens in 12                       |

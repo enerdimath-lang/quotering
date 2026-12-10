@@ -5,3 +5,4 @@ export * from './jobs';
 export * from './logger';
 export * from './redact';
 export * from './identity/index';
+export * from './setup/index';

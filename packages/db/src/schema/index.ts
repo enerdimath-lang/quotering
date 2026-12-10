@@ -4,3 +4,4 @@
  * refuses to finish if a table with a `tenant_id` column has none.
  */
 export * from './identity';
+export * from './business';

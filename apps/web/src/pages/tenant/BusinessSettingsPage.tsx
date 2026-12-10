@@ -1,78 +1,362 @@
-import { tenantSchema } from '@quotering/shared';
+import {
+  businessProfileSchema,
+  COUNTRIES,
+  COUNTRY_LABELS,
+  CURRENCIES,
+  INDUSTRIES,
+  INDUSTRY_LABELS,
+  locationListSchema,
+  locationSchema,
+  okResponseSchema,
+  postalExample,
+  tenantSchema,
+} from '@quotering/shared';
 import {
   Alert,
+  Badge,
   Button,
   Card,
+  CheckboxField,
+  ConfirmButton,
+  EmptyState,
   ErrorState,
   LoadingState,
   PageHeader,
+  SelectField,
+  Table,
   TextField,
 } from '@quotering/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import { useMemo, useRef, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
-import { can, ME_KEY, NoAccess, useTenant } from '../../lib/session';
+import { can, ME_KEY, NoAccess } from '../../lib/session';
+import { blankToNull, useTenantApi } from '../../lib/tenantApi';
+
+function timeZones(): string[] {
+  try {
+    return Intl.supportedValuesOf('timeZone');
+  } catch {
+    return ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+  }
+}
+const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function BusinessSettingsPage() {
-  const { membership } = useTenant();
+  const { membership, base, key } = useTenantApi();
   const queryClient = useQueryClient();
-  const path = `/api/v1/t/${membership.tenantId}`;
-  const key = ['tenant', membership.tenantId, 'details'];
   const allowed = can(membership, 'tenant:update');
+  const locationForm = useRef<HTMLFormElement>(null);
+  const zones = useMemo(() => timeZones().map((zone) => ({ value: zone, label: zone })), []);
 
   const tenant = useQuery({
-    queryKey: key,
+    queryKey: key('details'),
     enabled: allowed,
-    queryFn: ({ signal }) => apiRequest(path, { schema: tenantSchema, signal }),
+    queryFn: ({ signal }) => apiRequest(base, { schema: tenantSchema, signal }),
   });
-  const save = useMutation({
+  const profile = useQuery({
+    queryKey: key('profile'),
+    enabled: allowed,
+    queryFn: ({ signal }) =>
+      apiRequest(`${base}/profile`, { schema: businessProfileSchema, signal }),
+  });
+  const locations = useQuery({
+    queryKey: key('locations'),
+    enabled: allowed,
+    queryFn: ({ signal }) =>
+      apiRequest(`${base}/locations`, { schema: locationListSchema, signal }),
+  });
+
+  const refreshChecklist = () => queryClient.invalidateQueries({ queryKey: key('onboarding') });
+
+  const saveName = useMutation({
     mutationFn: (body: Record<string, string>) =>
-      apiRequest(path, { method: 'PATCH', body, schema: tenantSchema }),
+      apiRequest(base, { method: 'PATCH', body, schema: tenantSchema }),
     onSuccess: (data) => {
-      queryClient.setQueryData(key, data);
+      queryClient.setQueryData(key('details'), data);
       // The business name also appears in the navigation.
       return queryClient.invalidateQueries({ queryKey: ME_KEY });
     },
   });
+  const saveProfile = useMutation({
+    mutationFn: (values: Record<string, string>) =>
+      apiRequest(`${base}/profile`, {
+        method: 'PUT',
+        body: {
+          legalName: blankToNull(values.legalName),
+          phone: blankToNull(values.phone),
+          email: blankToNull(values.email),
+          website: blankToNull(values.website),
+          industry: values.industry,
+          country: values.country,
+          timeZone: values.timeZone,
+          currency: values.currency,
+        },
+        schema: businessProfileSchema,
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(key('profile'), data);
+      return refreshChecklist();
+    },
+  });
+  const addLocation = useMutation({
+    mutationFn: (values: Record<string, string>) =>
+      apiRequest(`${base}/locations`, {
+        method: 'POST',
+        body: {
+          name: values.name,
+          line1: values.line1,
+          line2: blankToNull(values.line2),
+          city: values.city,
+          region: blankToNull(values.region),
+          postalCode: values.postalCode,
+          isPrimary: values.isPrimary === 'on',
+        },
+        schema: locationSchema,
+      }),
+    onSuccess: () => {
+      locationForm.current?.reset();
+      void refreshChecklist();
+      return queryClient.invalidateQueries({ queryKey: key('locations') });
+    },
+  });
+  const removeLocation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`${base}/locations/${id}`, { method: 'DELETE', schema: okResponseSchema }),
+    onSettled: () => {
+      void refreshChecklist();
+      return queryClient.invalidateQueries({ queryKey: key('locations') });
+    },
+  });
 
   if (!allowed) return <NoAccess />;
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    save.mutate(formValues(event.currentTarget));
-  };
+  const submit =
+    (mutate: (values: Record<string, string>) => void) => (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      mutate(formValues(event.currentTarget));
+    };
+
+  if (tenant.isPending || profile.isPending || locations.isPending) {
+    return <LoadingState label="Loading business details" />;
+  }
+  if (tenant.isError || profile.isError || locations.isError) {
+    return (
+      <ErrorState
+        title="Business details could not be loaded"
+        action={
+          <Button
+            onClick={() => {
+              void tenant.refetch();
+              void profile.refetch();
+              void locations.refetch();
+            }}
+          >
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+
+  const p = profile.data;
+  const profileErrors = fieldErrors(saveProfile.error);
+  const locationErrors = fieldErrors(addLocation.error);
 
   return (
     <div className="qr-stack">
-      <PageHeader title="Business settings" description="Details of this business account." />
-      {tenant.isPending ? (
-        <LoadingState label="Loading settings" />
-      ) : tenant.isError ? (
-        <ErrorState
-          title="Settings could not be loaded"
-          action={<Button onClick={() => void tenant.refetch()}>Try again</Button>}
-        />
-      ) : (
-        <Card title="Business details">
-          <form className="qr-form" onSubmit={submit} noValidate>
-            {save.isError ? <Alert tone="danger">{errorMessage(save.error)}</Alert> : null}
-            {save.isSuccess ? <Alert tone="success">Saved.</Alert> : null}
-            <TextField
-              label="Business name"
-              name="name"
-              defaultValue={tenant.data.name}
-              autoComplete="organization"
-              required
-              error={fieldErrors(save.error).name}
+      <PageHeader
+        title="Business details"
+        description="Who the business is, where it works and how it is reached."
+      />
+
+      <Card title="Name">
+        <form className="qr-form" onSubmit={submit(saveName.mutate)} noValidate>
+          {saveName.isError ? <Alert tone="danger">{errorMessage(saveName.error)}</Alert> : null}
+          {saveName.isSuccess ? <Alert tone="success">Saved.</Alert> : null}
+          <TextField
+            label="Business name"
+            name="name"
+            defaultValue={tenant.data.name}
+            autoComplete="organization"
+            required
+            error={fieldErrors(saveName.error).name}
+          />
+          <div>
+            <Button type="submit" variant="primary" loading={saveName.isPending}>
+              Save name
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card title="Contact and region">
+        <form className="qr-form" onSubmit={submit(saveProfile.mutate)} noValidate>
+          {saveProfile.isError ? (
+            <Alert tone="danger">{errorMessage(saveProfile.error)}</Alert>
+          ) : null}
+          {saveProfile.isSuccess ? <Alert tone="success">Saved.</Alert> : null}
+          <div className="qr-grid-2">
+            <SelectField
+              label="Trade"
+              name="industry"
+              defaultValue={p.industry ?? 'plumbing'}
+              options={INDUSTRIES.map((value) => ({ value, label: INDUSTRY_LABELS[value] }))}
+              error={profileErrors.industry}
             />
-            <div>
-              <Button type="submit" variant="primary" loading={save.isPending}>
-                Save changes
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
+            <TextField
+              label="Registered business name"
+              name="legalName"
+              defaultValue={p.legalName ?? ''}
+              hint="Optional. Shown on quotes."
+              error={profileErrors.legalName}
+            />
+            <TextField
+              label="Business phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              defaultValue={p.phone ?? ''}
+              hint="With the country code, for example +1 415 555 0123."
+              error={profileErrors.phone}
+            />
+            <TextField
+              label="Business email"
+              name="email"
+              type="email"
+              defaultValue={p.email ?? ''}
+              error={profileErrors.email}
+            />
+            <TextField
+              label="Website"
+              name="website"
+              type="url"
+              defaultValue={p.website ?? ''}
+              hint="Optional. Start with https://"
+              error={profileErrors.website}
+            />
+            <SelectField
+              label="Country"
+              name="country"
+              defaultValue={p.country ?? 'US'}
+              options={COUNTRIES.map((value) => ({ value, label: COUNTRY_LABELS[value] }))}
+              error={profileErrors.country}
+            />
+            <SelectField
+              label="Time zone"
+              name="timeZone"
+              defaultValue={p.timeZone ?? browserTimeZone()}
+              options={zones}
+              hint="Opening hours and appointment times use this time zone."
+              error={profileErrors.timeZone}
+            />
+            <SelectField
+              label="Currency"
+              name="currency"
+              defaultValue={p.currency ?? 'USD'}
+              options={CURRENCIES.map((value) => ({ value, label: value }))}
+              error={profileErrors.currency}
+            />
+          </div>
+          <div>
+            <Button type="submit" variant="primary" loading={saveProfile.isPending}>
+              Save details
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card title="Locations">
+        <div className="qr-stack">
+          {removeLocation.isError ? (
+            <Alert tone="danger">{errorMessage(removeLocation.error)}</Alert>
+          ) : null}
+          {locations.data.items.length === 0 ? (
+            <EmptyState
+              title="No locations yet"
+              description="Add the address the business operates from."
+            />
+          ) : (
+            <Table caption="Locations" columns={['Name', 'Address', 'Actions']}>
+              {locations.data.items.map((location) => (
+                <tr key={location.id}>
+                  <td>
+                    {location.name} {location.isPrimary ? <Badge tone="info">Main</Badge> : null}
+                  </td>
+                  <td>
+                    {[location.line1, location.line2, location.city, location.region]
+                      .filter(Boolean)
+                      .join(', ')}{' '}
+                    {location.postalCode}
+                  </td>
+                  <td>
+                    <ConfirmButton
+                      label={`Remove ${location.name}`}
+                      question={`Remove ${location.name}?`}
+                      confirmLabel="Remove"
+                      loading={removeLocation.isPending && removeLocation.variables === location.id}
+                      onConfirm={() => removeLocation.mutate(location.id)}
+                    >
+                      Remove
+                    </ConfirmButton>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+
+          {p.country ? (
+            <form
+              ref={locationForm}
+              className="qr-form"
+              aria-label="Add a location"
+              onSubmit={submit(addLocation.mutate)}
+              noValidate
+            >
+              <h3 className="qr-card__title">Add a location</h3>
+              {addLocation.isError ? (
+                <Alert tone="danger">{errorMessage(addLocation.error)}</Alert>
+              ) : null}
+              <div className="qr-grid-2">
+                <TextField label="Location name" name="name" required error={locationErrors.name} />
+                <TextField
+                  label="Street address"
+                  name="line1"
+                  autoComplete="address-line1"
+                  required
+                  error={locationErrors.line1}
+                />
+                <TextField label="Address line 2" name="line2" autoComplete="address-line2" />
+                <TextField
+                  label="City"
+                  name="city"
+                  autoComplete="address-level2"
+                  required
+                  error={locationErrors.city}
+                />
+                <TextField label="State or region" name="region" autoComplete="address-level1" />
+                <TextField
+                  label="Postal code"
+                  name="postalCode"
+                  autoComplete="postal-code"
+                  required
+                  hint={
+                    postalExample(p.country) ? `For example ${postalExample(p.country)}` : undefined
+                  }
+                  error={locationErrors.postalCode}
+                />
+              </div>
+              <CheckboxField label="Make this the main location" name="isPrimary" />
+              <div>
+                <Button type="submit" loading={addLocation.isPending}>
+                  Add location
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Alert>Save the contact and region details above before adding a location.</Alert>
+          )}
+        </div>
+      </Card>
     </div>
   );
 }
