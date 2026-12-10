@@ -6,3 +6,4 @@ export * from './permissions';
 export * from './business';
 export * from './hours';
 export * from './postal';
+export * from './leads';

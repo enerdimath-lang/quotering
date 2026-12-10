@@ -22,24 +22,24 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## LC: universal lead capture
 
-| ID    | Requirement                         | Phase | Status  | Test reference | Notes                                                                |
-| ----- | ----------------------------------- | ----- | ------- | -------------- | -------------------------------------------------------------------- |
-| LC-01 | Incoming call capture               | 5     | planned |                |                                                                      |
-| LC-02 | Missed-call detection               | 5     | planned |                |                                                                      |
-| LC-03 | After-hours capture                 | 5     | planned |                |                                                                      |
-| LC-04 | Voicemail capture and transcription | 5     | planned |                | Recording capture in 5; transcription where the provider supports it |
-| LC-05 | Website form capture                | 4     | planned |                |                                                                      |
-| LC-06 | Website chat                        | 6     | planned |                |                                                                      |
-| LC-07 | Facebook/Instagram Lead Ads         | 11    | planned |                | Needs Meta app approval                                              |
-| LC-08 | Google lead capture                 | 11    | planned |                | Needs Google approval                                                |
-| LC-09 | SMS capture                         | 5     | planned |                |                                                                      |
-| LC-10 | WhatsApp capture                    | 5     | planned |                | Behind a flag; needs approved sender                                 |
-| LC-11 | Email capture                       | 11    | planned |                |                                                                      |
-| LC-12 | Referral lead capture               | 4     | planned |                |                                                                      |
-| LC-13 | Lead source tracking                | 4     | planned |                |                                                                      |
-| LC-14 | Duplicate lead detection            | 4     | planned |                |                                                                      |
-| LC-15 | Unified lead profile                | 4     | planned |                |                                                                      |
-| LC-16 | Lead timeline                       | 4     | planned |                |                                                                      |
+| ID    | Requirement                         | Phase | Status  | Test reference                                                      | Notes                                                                                   |
+| ----- | ----------------------------------- | ----- | ------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| LC-01 | Incoming call capture               | 5     | planned |                                                                     |                                                                                         |
+| LC-02 | Missed-call detection               | 5     | planned |                                                                     |                                                                                         |
+| LC-03 | After-hours capture                 | 5     | planned |                                                                     |                                                                                         |
+| LC-04 | Voicemail capture and transcription | 5     | planned |                                                                     | Recording capture in 5; transcription where the provider supports it                    |
+| LC-05 | Website form capture                | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Hosted request page at /r/:slug. Embedding on another site is not built                 |
+| LC-06 | Website chat                        | 6     | planned |                                                                     |                                                                                         |
+| LC-07 | Facebook/Instagram Lead Ads         | 11    | planned |                                                                     | Needs Meta app approval                                                                 |
+| LC-08 | Google lead capture                 | 11    | planned |                                                                     | Needs Google approval                                                                   |
+| LC-09 | SMS capture                         | 5     | planned |                                                                     |                                                                                         |
+| LC-10 | WhatsApp capture                    | 5     | planned |                                                                     | Behind a flag; needs approved sender                                                    |
+| LC-11 | Email capture                       | 11    | planned |                                                                     |                                                                                         |
+| LC-12 | Referral lead capture               | 4     | done    | `apps/api/test/leads.test.ts`                                       | Referrer name on the form and on leads added by staff                                   |
+| LC-13 | Lead source tracking                | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Source, campaign values, referrer and landing page per lead                             |
+| LC-14 | Duplicate lead detection            | 4     | done    | `apps/api/test/leads.test.ts`, `packages/db/test/leads-rls.test.ts` | Certain matches attach; uncertain ones go to review; nothing merges automatically       |
+| LC-15 | Unified lead profile                | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | One contact with all phones, emails, consent answers and requests                       |
+| LC-16 | Lead timeline                       | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Requests, status changes, assignment, notes, merges. Messages and calls join in 5 and 6 |
 
 ## MR: missed-call recovery and communication
 
@@ -154,42 +154,42 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## MK: marketing, growth and retention
 
-| ID    | Requirement                  | Phase | Status  | Test reference | Notes                                    |
-| ----- | ---------------------------- | ----- | ------- | -------------- | ---------------------------------------- |
-| MK-01 | UTM tracking                 | 4     | planned |                |                                          |
-| MK-02 | Call source attribution      | 11    | planned |                |                                          |
-| MK-03 | Meta conversion tracking     | 11    | planned |                | Behind a flag                            |
-| MK-04 | Google offline conversions   | 11    | planned |                | Behind a flag                            |
-| MK-05 | Lead source reports          | 11    | planned |                |                                          |
-| MK-06 | Estimate follow-up campaigns | 11    | planned |                |                                          |
-| MK-07 | Seasonal campaigns           | 11    | planned |                |                                          |
-| MK-08 | Customer reactivation        | 11    | planned |                |                                          |
-| MK-09 | Review requests              | 11    | planned |                | Sent regardless of sentiment             |
-| MK-10 | Google review integration    | 11    | planned |                | Link-based unless API access is approved |
-| MK-11 | Customer feedback            | 11    | planned |                |                                          |
-| MK-12 | Marketing performance        | 11    | planned |                |                                          |
+| ID    | Requirement                  | Phase | Status  | Test reference                                                      | Notes                                    |
+| ----- | ---------------------------- | ----- | ------- | ------------------------------------------------------------------- | ---------------------------------------- |
+| MK-01 | UTM tracking                 | 4     | done    | `apps/api/test/leads.test.ts`, `packages/shared/test/leads.test.ts` | Captured and stored; reporting in 10     |
+| MK-02 | Call source attribution      | 11    | planned |                                                                     |                                          |
+| MK-03 | Meta conversion tracking     | 11    | planned |                                                                     | Behind a flag                            |
+| MK-04 | Google offline conversions   | 11    | planned |                                                                     | Behind a flag                            |
+| MK-05 | Lead source reports          | 11    | planned |                                                                     |                                          |
+| MK-06 | Estimate follow-up campaigns | 11    | planned |                                                                     |                                          |
+| MK-07 | Seasonal campaigns           | 11    | planned |                                                                     |                                          |
+| MK-08 | Customer reactivation        | 11    | planned |                                                                     |                                          |
+| MK-09 | Review requests              | 11    | planned |                                                                     | Sent regardless of sentiment             |
+| MK-10 | Google review integration    | 11    | planned |                                                                     | Link-based unless API access is approved |
+| MK-11 | Customer feedback            | 11    | planned |                                                                     |                                          |
+| MK-12 | Marketing performance        | 11    | planned |                                                                     |                                          |
 
 ## DB: contractor dashboard and business management
 
-| ID    | Requirement             | Phase | Status  | Test reference                                                   | Notes                                                         |
-| ----- | ----------------------- | ----- | ------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| DB-01 | Dashboard overview      | 9     | planned |                                                                  |                                                               |
-| DB-02 | Recovered leads         | 9     | planned |                                                                  |                                                               |
-| DB-03 | Missed calls            | 5     | planned |                                                                  |                                                               |
-| DB-04 | Live inbox              | 6     | planned |                                                                  |                                                               |
-| DB-05 | Lead management         | 4     | planned |                                                                  |                                                               |
-| DB-06 | Customer management     | 4     | planned |                                                                  |                                                               |
-| DB-07 | Job management          | 7     | planned |                                                                  |                                                               |
-| DB-08 | Quote management        | 8     | planned |                                                                  |                                                               |
-| DB-09 | Appointment management  | 7     | planned |                                                                  |                                                               |
-| DB-10 | Photo inspection viewer | 8     | planned |                                                                  |                                                               |
-| DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx` | Team page from Phase 2 plus skills                            |
-| DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    |                                                               |
-| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    | Add, list and remove prices; engine and editing in place in 8 |
-| DB-14 | AI settings             | 6     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    | Settings screen done; behaviour in 6                          |
-| DB-15 | Notification settings   | 3     | partial | `apps/api/test/setup.test.ts`                                    | Preferences stored; sending in later phases                   |
-| DB-16 | Business settings       | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    |                                                               |
-| DB-17 | Location management     | 3     | done    | `apps/api/test/setup.test.ts`                                    | Add and remove on screen; edit through the API                |
+| ID    | Requirement             | Phase | Status  | Test reference                                                   | Notes                                                                                      |
+| ----- | ----------------------- | ----- | ------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| DB-01 | Dashboard overview      | 9     | planned |                                                                  |                                                                                            |
+| DB-02 | Recovered leads         | 9     | planned |                                                                  |                                                                                            |
+| DB-03 | Missed calls            | 5     | planned |                                                                  |                                                                                            |
+| DB-04 | Live inbox              | 6     | planned |                                                                  |                                                                                            |
+| DB-05 | Lead management         | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`    | List with filters, search and paging; detail; status; assignment; notes                    |
+| DB-06 | Customer management     | 4     | partial | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`    | Customer shown on the lead with duplicate review. No separate customer list or editing yet |
+| DB-07 | Job management          | 7     | planned |                                                                  |                                                                                            |
+| DB-08 | Quote management        | 8     | planned |                                                                  |                                                                                            |
+| DB-09 | Appointment management  | 7     | planned |                                                                  |                                                                                            |
+| DB-10 | Photo inspection viewer | 8     | planned |                                                                  |                                                                                            |
+| DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx` | Team page from Phase 2 plus skills                                                         |
+| DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    |                                                                                            |
+| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    | Add, list and remove prices; engine and editing in place in 8                              |
+| DB-14 | AI settings             | 6     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    | Settings screen done; behaviour in 6                                                       |
+| DB-15 | Notification settings   | 3     | partial | `apps/api/test/setup.test.ts`                                    | Preferences stored; sending in later phases                                                |
+| DB-16 | Business settings       | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`    |                                                                                            |
+| DB-17 | Location management     | 3     | done    | `apps/api/test/setup.test.ts`                                    | Add and remove on screen; edit through the API                                             |
 
 ## AN: analytics and revenue intelligence
 

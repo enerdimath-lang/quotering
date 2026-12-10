@@ -23,6 +23,8 @@ export type MockRoute =
 export interface RecordedCall {
   method: string;
   path: string;
+  /** The query string, without the question mark. */
+  query: string;
   body: unknown;
   headers: Record<string, string>;
 }
@@ -40,7 +42,13 @@ export function mockApi(routes: Record<string, MockRoute>) {
     const path = url.split('?')[0] ?? url;
     const method = init?.method ?? 'GET';
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    calls.push({ method, path, body, headers: (init?.headers ?? {}) as Record<string, string> });
+    calls.push({
+      method,
+      path,
+      query: url.split('?')[1] ?? '',
+      body,
+      headers: (init?.headers ?? {}) as Record<string, string>,
+    });
     const route = routes[`${method} ${path}`] ?? routes[path];
     if (!route) throw new Error(`Unexpected request: ${method} ${path}`);
     if (route instanceof Error) throw route;

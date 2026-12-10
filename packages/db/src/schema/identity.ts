@@ -19,6 +19,7 @@ import {
   currentTenantId,
   currentUserId,
   INVITE_TOKEN_SQL,
+  PUBLIC_SLUG_SQL,
   platformScope,
   tenantMatch,
   tenantOrPlatformPolicy,
@@ -131,6 +132,14 @@ export const tenants = pgTable(
       for: 'select',
       to: appRole,
       using: sql`exists (select 1 from memberships m where m.tenant_id = ${t.id} and m.user_id = ${currentUserId})`,
+    }),
+    // A public page (the request form) names the business by its slug. That reveals one active
+    // business to the transaction and nothing else; the slug is public by design.
+    pgPolicy('public_by_slug', {
+      as: 'permissive',
+      for: 'select',
+      to: appRole,
+      using: sql`${t.slug} = ${sql.raw(PUBLIC_SLUG_SQL)} and ${t.status} = 'active'`,
     }),
   ],
 );

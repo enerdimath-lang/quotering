@@ -33,6 +33,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     WEB_ORIGIN: 'http://localhost:5173',
     RATE_LIMIT_PER_MINUTE: '10000',
     AUTH_RATE_LIMIT_PER_5_MIN: '10000',
+    PUBLIC_FORM_RATE_LIMIT_PER_10_MIN: '10000',
     ...options.env,
   });
   const logger = createLogger({ name: 'api-test', level: 'silent' });

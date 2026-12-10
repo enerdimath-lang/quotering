@@ -261,6 +261,8 @@ describe('navigation by role', () => {
     await screen.findByRole('heading', { level: 1, name: 'Acme Plumbing' });
     expect(linkNames()).toEqual([
       'Overview',
+      'Leads',
+      'Possible duplicates',
       'Team',
       'Business details',
       'Activity log',

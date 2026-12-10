@@ -37,6 +37,12 @@ export function buildNavigation(
   if (membership && membership.tenantStatus === 'active') {
     const base = `/t/${membership.tenantId}`;
     const items: NavItem[] = [{ to: base, label: 'Overview', end: true }];
+    if (roleHasPermission(membership.role, 'leads:read')) {
+      items.push({ to: `${base}/leads`, label: 'Leads' });
+    }
+    if (roleHasPermission(membership.role, 'contacts:read')) {
+      items.push({ to: `${base}/duplicates`, label: 'Possible duplicates' });
+    }
     if (roleHasPermission(membership.role, 'members:read')) {
       items.push({ to: `${base}/team`, label: 'Team' });
     }

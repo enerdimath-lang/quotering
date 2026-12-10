@@ -19,6 +19,11 @@ export interface Scope {
   platform?: boolean;
   /** SHA-256 hash of an invitation token: unlocks that single invitation. */
   inviteTokenHash?: string;
+  /**
+   * The slug in the address of a public page: unlocks reading that one active business, so the
+   * page can find out which tenant it belongs to. It unlocks nothing else.
+   */
+  publicSlug?: string;
 }
 
 /**
@@ -41,7 +46,13 @@ export async function withScope<T>(
   if (scope.inviteTokenHash !== undefined && !/^[0-9a-f]{64}$/.test(scope.inviteTokenHash)) {
     throw new TenantContextError('A valid token hash is required');
   }
+  if (scope.publicSlug !== undefined && !/^[a-z0-9-]{3,63}$/.test(scope.publicSlug)) {
+    throw new TenantContextError('A valid slug is required');
+  }
   return db.transaction(async (tx) => {
+    if (scope.publicSlug) {
+      await tx.execute(sql`select set_config('app.public_slug', ${scope.publicSlug}, true)`);
+    }
     if (scope.tenantId) {
       await tx.execute(sql`select set_config('app.tenant_id', ${scope.tenantId}, true)`);
     }

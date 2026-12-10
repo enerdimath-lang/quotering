@@ -31,6 +31,9 @@ export const currentTenantId: SQL = sql.raw(CURRENT_TENANT_SQL);
 /** Hash of the invitation token presented in the current transaction, or null. */
 export const INVITE_TOKEN_SQL = setting('app.invite_token_hash');
 
+/** The slug of the business a public page is being shown for, or null. */
+export const PUBLIC_SLUG_SQL = setting('app.public_slug');
+
 /** Policy for a table only its tenant may touch. */
 export function tenantPolicy() {
   return pgPolicy('tenant_isolation', {
