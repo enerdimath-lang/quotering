@@ -62,6 +62,18 @@ export function describeEvent(event: TimelineEvent): string {
       return text(data.text);
     case 'contacts_merged':
       return `Merged with ${text(data.mergedName) || 'another customer'}`;
+    case 'call_missed':
+      return data.afterHours === true ? 'Missed call, outside opening hours' : 'Missed call';
+    case 'call_answered':
+      return 'Call answered';
+    case 'message_sent':
+      return `Message sent: ${text(data.body)}`;
+    case 'message_received':
+      return `Message received: ${text(data.body)}`;
+    case 'opted_out':
+      return 'Asked not to receive messages';
+    case 'opted_in':
+      return 'Agreed to receive messages again';
   }
 }
 

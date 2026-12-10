@@ -21,5 +21,33 @@ export const identityPurgeJob = defineJob({
   expireInSeconds: 300,
 });
 
+const tenantJob = { tenantId: z.uuid() };
+
+/** Turns a missed call into a lead and a reply decision. Enqueued with the call's status change. */
+export const recoverCallJob = defineJob({
+  name: 'telephony.recover-call',
+  schema: z.object({ ...tenantJob, callId: z.uuid() }),
+  retryLimit: 5,
+  retryDelaySeconds: 5,
+  expireInSeconds: 60,
+});
+
+/** Attempts after the first for a message the provider refused for a reason that may pass. */
+export const SEND_RETRY_LIMIT = 4;
+
+/** Hands one queued message to the provider. Enqueued with the message. */
+export const sendMessageJob = defineJob({
+  name: 'messaging.send',
+  schema: z.object({ ...tenantJob, messageId: z.uuid() }),
+  retryLimit: SEND_RETRY_LIMIT,
+  retryDelaySeconds: 10,
+  expireInSeconds: 60,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
-export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [systemPingJob, identityPurgeJob];
+export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
+  systemPingJob,
+  identityPurgeJob,
+  recoverCallJob,
+  sendMessageJob,
+];

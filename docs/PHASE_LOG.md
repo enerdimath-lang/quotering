@@ -217,3 +217,95 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens. No approved design files were provided.
 - **Git:** branch `feature/phase-04-leads`, commit `feat(leads): add lead capture, timeline and duplicate review`.
 - **Next:** Phase 5, telephony and missed-call recovery.
+
+## Phase 5: telephony and missed-call recovery (2026-12-10)
+
+- **Outcome:** a call to a business number rings the business's own phone. A call nobody answers becomes a lead,
+  and the caller is sent one text if every sending rule allows it. Customers can text the business, and can opt out
+  and back in by text. Everything was built and tested against a mock sender and signed test requests. Nothing was
+  run against a real Twilio account, because no credentials were provided.
+- **Features:** LC-01, LC-02, LC-03, LC-09, MR-01, MR-08, DB-03 and AD-12 done. LC-10, MR-03, MR-04, MR-07, IN-01 and
+  AD-11 partial. LC-04 (voicemail) and MR-02 (WhatsApp follow-up) deferred.
+- **Decisions:**
+  - Provider events arrive under `/webhooks/twilio`, outside `/api`. A request is accepted only when its
+    `X-Twilio-Signature` matches the configured public address and form fields. A request that fails answers 403 and
+    stores nothing.
+  - The business an event belongs to is found from the called number and from nothing else. A new row-level
+    security policy lets a transaction that presents a number read that one phone-number row; it opens no other
+    table and allows no writing.
+  - Each provider event is stored once, by provider and event id. A repeat changes nothing and gets the same answer.
+  - Work that follows an event (turning a missed call into a lead, sending a message) is a job enqueued in the same
+    transaction as the change that caused it. Both jobs are safe to run more than once.
+  - Every outbound message passes one send gate twice, when created and just before sending. A refused message is
+    stored with its reason and is not sent later. The rules are listed in `docs/COMPLIANCE_NOTES.md`.
+  - A message is never sent twice. If the provider's answer is lost, the message is marked "outcome unknown" for a
+    person to follow up; only a clear, temporary refusal is retried.
+  - Missed-call replies are off until the business switches them on. A business in test mode reaches only the test
+    numbers it listed. A business with no country set, or a country without a profile, sends nothing automatic.
+  - A caller who rings again joins their open lead instead of creating a new one, and is texted at most once per
+    30 minutes and three times a day.
+  - An answered call is linked to a known customer but does not create one.
+  - A delivery report is stored as its own row. It can move a message's status forward (sent to delivered or
+    failed); it never changes the text, the recipient or the send time.
+  - An opt-out made by the customer can be undone only by the customer.
+  - Deviation from `docs/ARCHITECTURE.md`: channel adapters and messaging logic live in
+    `packages/core/src/{channels,messaging}` and not in separate packages. They share transactions, jobs and the
+    lead services with the rest of core, and a package boundary would add wiring without isolating anything yet.
+- **Files:** `packages/shared/src/messaging.ts`; `packages/db/src/schema/telephony.ts`,
+  `packages/db/src/{tenancy,rls}.ts`; `packages/core/src/channels/{types,twilio,factory}.ts`,
+  `packages/core/src/messaging/{numbers,messages,calls}.ts`, `packages/core/src/jobRegistry.ts`;
+  `apps/api/src/routes/{twilioWebhooks,telephony}.ts`; `apps/worker/src/handlers.ts`;
+  `apps/web/src/pages/calls/CallsPage.tsx`, `apps/web/src/pages/setup/PhonePage.tsx`;
+  `docs/COMPLIANCE_NOTES.md`, `docs/TELEPHONY_TEST_CHECKLIST.md`.
+- **Database:** migration `0004_telephony` adds `phone_numbers`, `webhook_events`, `calls`, `conversations`,
+  `messages`, `message_deliveries` and `suppressions` under forced row-level security with same-business foreign
+  keys, the `by_called_number` read policy, and `recovery_settings` on `business_profiles`. Applied to `quotering`
+  and `quotering_test`. Tenant-protected tables: 26.
+- **API:** provider: `POST /webhooks/twilio/voice`, `/voice/dial`, `/voice/status`, `/sms`, `/sms/status`. Under
+  `/api/v1/t/:tenantId`: `phone-numbers` (list, add, change, remove), `recovery-settings`, `calls` (list, detail),
+  `suppressions` (list, add, remove).
+- **Jobs:** `telephony.recover-call`, `messaging.send`.
+- **Configuration:** `CHANNEL_PROVIDER` (`mock` by default), `PUBLIC_API_URL`, `TWILIO_ACCOUNT_SID`,
+  `TWILIO_AUTH_TOKEN`, `WHATSAPP_ENABLED`, all documented in `.env.example`. Choosing `twilio` without the three
+  values it needs stops the process at start-up.
+- **Checks:** Prettier clean, ESLint 0 problems, TypeScript 0 errors, 645 tests in 35 files passed in 60 seconds (44
+  new API tests, 15 adapter tests, 26 database tests, 11 shared rule tests, 13 web tests, 2 configuration tests),
+  schema and migrations in sync, API, worker and web builds succeeded. One earlier run of the web tests failed five
+  tests while the machine stalled (a 419-second run); the rerun and the final full run passed. The signature code
+  reproduces the example value published in Twilio's documentation. Not run: anything against a real Twilio
+  account, real phones, or WhatsApp.
+- **Acceptance (all automated):** a wrong, missing, foreign or tampered signature answers 403 on all five routes
+  and stores nothing; the same call events delivered three times, and the jobs run again, give one call, one lead
+  and one text; a missed call inside the rules sends one text through the mock; replies switched off, test mode
+  with a non-test number, channel off, unknown country, opted-out caller, and quiet hours each send nothing and
+  record the reason; STOP adds an opt-out, confirms once and blocks later replies, also when it arrives between
+  queueing and sending; START removes it; a delivery report adds a record and leaves the text and send time
+  unchanged; an event addressed to another business's number cannot touch the first business's call; send latency
+  is stored per message and nothing is promised about it.
+- **Security checks (all automated):** each business sees only its own numbers, calls, conversations, messages,
+  delivery records, opt-outs and provider events, and the database refuses rows that point across businesses; the
+  called-number scope reveals one row, cannot write, rejects anything that is not a phone number, and does not
+  carry over to the next transaction on the same connection; a number registered by one business cannot be added,
+  changed or removed by another, and the refusal reads the same whoever owns it; dispatchers can read calls and
+  record opt-outs but cannot change numbers or reply settings; technicians and analysts see none of it; values
+  placed in call instructions are escaped; provider errors carry no credential; message text and phone numbers stay
+  out of the audit log and the application log.
+- **Known limitations:**
+  - Not verified with a real provider. `docs/TELEPHONY_TEST_CHECKLIST.md` lists the 16 checks to run with real
+    phones first.
+  - No voicemail and no call recording.
+  - Team members cannot write a text to a customer yet. Inbound texts appear on the lead's history only. The inbox
+    arrives in Phase 6.
+  - An ordinary inbound text gets no automatic answer yet.
+  - Quiet hours use the business's time zone, not the customer's. A reply held back by quiet hours is not sent
+    later.
+  - WhatsApp is switched off and its template messages are not built.
+  - Numbers are entered by hand. Buying a number or setting its webhook addresses through the provider's API is
+    not built.
+  - One Twilio account for the whole platform. Per-business sub-accounts are not built.
+  - A message left "outcome unknown" is shown on the call, but nobody is notified.
+  - Provider events are kept indefinitely. A retention job is not built.
+  - Rate limits count per API process, like the others.
+  - The web screens use the interim design tokens. No approved design files were provided.
+- **Git:** branch `feature/phase-05-telephony`, commit `feat(telephony): add idempotent missed-call recovery`.
+- **Next:** Phase 6, inbox, AI conversation and human takeover.

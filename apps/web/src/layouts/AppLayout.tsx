@@ -40,6 +40,9 @@ export function buildNavigation(
     if (roleHasPermission(membership.role, 'leads:read')) {
       items.push({ to: `${base}/leads`, label: 'Leads' });
     }
+    if (roleHasPermission(membership.role, 'calls:read')) {
+      items.push({ to: `${base}/calls`, label: 'Calls' });
+    }
     if (roleHasPermission(membership.role, 'contacts:read')) {
       items.push({ to: `${base}/duplicates`, label: 'Possible duplicates' });
     }
@@ -70,6 +73,7 @@ export function buildNavigation(
       setup.push(
         { to: `${base}/assistant`, label: 'Assistant' },
         { to: `${base}/alerts`, label: 'Emergencies and alerts' },
+        { to: `${base}/phone`, label: 'Phone and text replies' },
       );
       if (has('members:read')) setup.push({ to: `${base}/skills`, label: 'Team skills' });
     }

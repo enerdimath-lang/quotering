@@ -6,3 +6,4 @@
 export * from './identity';
 export * from './business';
 export * from './leads';
+export * from './telephony';

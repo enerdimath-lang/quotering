@@ -1,4 +1,10 @@
-import { createLogger, identityPurgeJob, JobQueue, systemPingJob } from '@quotering/core';
+import {
+  createLogger,
+  identityPurgeJob,
+  JobQueue,
+  MockSender,
+  systemPingJob,
+} from '@quotering/core';
 import { createDatabase, createPool, newId } from '@quotering/db';
 import { testUrls, withAdmin } from '@quotering/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,7 +32,13 @@ afterAll(async () => {
 describe('worker', () => {
   it('processes the queue health ping end to end', async () => {
     const debug = vi.spyOn(logger, 'debug');
-    await registerHandlers({ jobs, logger, db });
+    await registerHandlers({
+      jobs,
+      logger,
+      db,
+      sender: new MockSender(),
+      whatsappEnabled: false,
+    });
     await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
     await vi.waitFor(
       () =>

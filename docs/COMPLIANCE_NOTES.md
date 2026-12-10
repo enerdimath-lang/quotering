@@ -1,0 +1,81 @@
+# Messaging: what the product enforces
+
+This page describes what QuoteRing does when it sends text messages for a business. It is a description of product
+behaviour, written so that a business and its adviser can judge it. It is not legal advice, and QuoteRing does not
+claim that using it makes a business compliant with any law. Each business is responsible for the rules that apply
+to it: for example the TCPA and carrier registration (A2P 10DLC) in the United States, CASL in Canada, PECR and UK
+GDPR in the United Kingdom, the Spam Act in Australia, and the TRAI rules in India.
+
+## The send gate
+
+Every outbound message passes one function, `sendGate` in `packages/core/src/messaging/messages.ts`, twice: when the
+message is created, and again immediately before it is handed to the provider. A refused message is stored with the
+reason and is never sent later. The checks, in order:
+
+| Check       | Rule                                                                                                                 | Recorded reason     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Switched on | Missed-call replies are off until the business turns them on.                                                        | `recovery_disabled` |
+| Test mode   | A business that is not live reaches only the test numbers it listed (at most five).                                  | `test_mode`         |
+| Channel     | The channel must be on for the number, allowed for the business's country, and enabled on the platform.              | `channel_disabled`  |
+| Opt-out     | An address with an active opt-out gets nothing except the single confirmation of that opt-out.                       | `suppressed`        |
+| Consent     | Marketing always needs recorded marketing consent. A missed-call reply needs contact consent in countries marked so. | `no_consent`        |
+| Quiet hours | Automated messages are held back during the country's quiet hours, in the business's time zone.                      | `quiet_hours`       |
+| Frequency   | At most three automated messages to one address in 24 hours, and one missed-call reply per 30 minutes.               | `rate_limited`      |
+
+The second pass repeats the first five checks. It exists for the case where a customer opts out between the message
+being queued and being sent.
+
+## Opt-out and opt-in
+
+- A message that consists only of STOP, STOPALL, UNSUBSCRIBE, CANCEL, END or QUIT (any letter case) opts that number
+  out for that business and channel. One confirmation is sent. A repeated STOP sends nothing.
+- START, UNSTOP or YES opts the number back in and is confirmed once. HELP or INFO gets a short answer.
+- The words are matched against the whole message. "Please stop the leak" is an ordinary message.
+- An opt-out the customer made cannot be removed by the business. A team member can add an opt-out by hand, and can
+  remove only one that was added by hand.
+- Opt-outs are kept as history when lifted.
+- Every first automated message ends with "Reply STOP to opt out."
+- An opt-out applies to one business. The same person may still hear from another business they contacted.
+
+Telephone providers and carriers also keep their own opt-out lists. Those are not read by QuoteRing; a carrier-level
+block shows up as a failed delivery.
+
+## Country profiles
+
+`COUNTRY_PROFILES` in `packages/shared/src/messaging.ts` holds conservative defaults per country: which channels may
+carry automated messages, the quiet hours, and whether a reply to a missed call needs prior consent. A business whose
+country is not set, or not in the list, gets no automated messages at all. The defaults are product choices to be
+reviewed with counsel for each market before launch there; they are not statements of what the law requires.
+
+| Country | Channels      | Quiet hours   | Missed-call reply needs prior consent |
+| ------- | ------------- | ------------- | ------------------------------------- |
+| US, CA  | SMS           | 21:00 – 08:00 | No                                    |
+| GB, AU  | SMS, WhatsApp | 21:00 – 08:00 | No                                    |
+| IN      | WhatsApp      | 21:00 – 09:00 | Yes                                   |
+| other   | none          | 21:00 – 08:00 | Yes                                   |
+
+Known gaps in this model:
+
+- Quiet hours use the business's time zone, because the customer's is not known. A caller in another time zone may be
+  texted during their night.
+- The reply to a missed call relies on the caller having just called the business. Whether that is a sufficient
+  basis for a text is a legal question per market, and the business can switch replies off.
+- A message held back by quiet hours is not sent later. The lead is still created.
+- WhatsApp is disabled platform-wide (`WHATSAPP_ENABLED=false`) until a sender and message templates are approved.
+  Outside the 24-hour session window WhatsApp accepts only approved templates; template sending is not built.
+
+## Records kept
+
+- Each call, message, delivery report and opt-out is stored per business under row-level security.
+- A blocked message keeps its text and the reason, so the business can see what was not sent and why.
+- Provider events are stored by id only, to make repeats harmless. Raw provider payloads are not stored.
+- Message text and phone numbers are not written to application logs or to the audit log.
+- Calls are not recorded and voicemail is not taken. Recording needs its own notice and consent rules and is not built.
+
+## Before going live with a real provider
+
+1. Register the business's sender with the provider and carriers as the market requires (in the US: brand and
+   campaign registration for A2P 10DLC, or a verified toll-free number).
+2. Have counsel review the default message wording, the consent basis and the country profile for the market.
+3. Publish a privacy notice and messaging terms that match what the business sends.
+4. Run the checklist in `docs/TELEPHONY_TEST_CHECKLIST.md` with real phones.

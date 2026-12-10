@@ -22,41 +22,41 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## LC: universal lead capture
 
-| ID    | Requirement                         | Phase | Status  | Test reference                                                      | Notes                                                                                   |
-| ----- | ----------------------------------- | ----- | ------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| LC-01 | Incoming call capture               | 5     | planned |                                                                     |                                                                                         |
-| LC-02 | Missed-call detection               | 5     | planned |                                                                     |                                                                                         |
-| LC-03 | After-hours capture                 | 5     | planned |                                                                     |                                                                                         |
-| LC-04 | Voicemail capture and transcription | 5     | planned |                                                                     | Recording capture in 5; transcription where the provider supports it                    |
-| LC-05 | Website form capture                | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Hosted request page at /r/:slug. Embedding on another site is not built                 |
-| LC-06 | Website chat                        | 6     | planned |                                                                     |                                                                                         |
-| LC-07 | Facebook/Instagram Lead Ads         | 11    | planned |                                                                     | Needs Meta app approval                                                                 |
-| LC-08 | Google lead capture                 | 11    | planned |                                                                     | Needs Google approval                                                                   |
-| LC-09 | SMS capture                         | 5     | planned |                                                                     |                                                                                         |
-| LC-10 | WhatsApp capture                    | 5     | planned |                                                                     | Behind a flag; needs approved sender                                                    |
-| LC-11 | Email capture                       | 11    | planned |                                                                     |                                                                                         |
-| LC-12 | Referral lead capture               | 4     | done    | `apps/api/test/leads.test.ts`                                       | Referrer name on the form and on leads added by staff                                   |
-| LC-13 | Lead source tracking                | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Source, campaign values, referrer and landing page per lead                             |
-| LC-14 | Duplicate lead detection            | 4     | done    | `apps/api/test/leads.test.ts`, `packages/db/test/leads-rls.test.ts` | Certain matches attach; uncertain ones go to review; nothing merges automatically       |
-| LC-15 | Unified lead profile                | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | One contact with all phones, emails, consent answers and requests                       |
-| LC-16 | Lead timeline                       | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Requests, status changes, assignment, notes, merges. Messages and calls join in 5 and 6 |
+| ID    | Requirement                         | Phase | Status   | Test reference                                                      | Notes                                                                                    |
+| ----- | ----------------------------------- | ----- | -------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| LC-01 | Incoming call capture               | 5     | done     | `apps/api/test/telephony.test.ts`                                   | Twilio voice webhook. Calls are recorded once per provider call id                       |
+| LC-02 | Missed-call detection               | 5     | done     | `apps/api/test/telephony.test.ts`                                   | Rang out, busy, caller hung up, or no phone to ring                                      |
+| LC-03 | After-hours capture                 | 5     | done     | `apps/api/test/telephony.test.ts`                                   | Calls are marked as outside opening hours; separate wording and an off switch            |
+| LC-04 | Voicemail capture and transcription | 5     | deferred |                                                                     | Not built. Recording needs its own notice and consent rules; see COMPLIANCE_NOTES.md     |
+| LC-05 | Website form capture                | 4     | done     | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Hosted request page at /r/:slug. Embedding on another site is not built                  |
+| LC-06 | Website chat                        | 6     | planned  |                                                                     |                                                                                          |
+| LC-07 | Facebook/Instagram Lead Ads         | 11    | planned  |                                                                     | Needs Meta app approval                                                                  |
+| LC-08 | Google lead capture                 | 11    | planned  |                                                                     | Needs Google approval                                                                    |
+| LC-09 | SMS capture                         | 5     | done     | `apps/api/test/telephony.test.ts`                                   | Inbound texts are stored, open a lead and appear on its history                          |
+| LC-10 | WhatsApp capture                    | 5     | partial  | `packages/core/test/twilio.test.ts`                                 | Adapter reads and sends WhatsApp addresses. Off by flag; never run against a real sender |
+| LC-11 | Email capture                       | 11    | planned  |                                                                     |                                                                                          |
+| LC-12 | Referral lead capture               | 4     | done     | `apps/api/test/leads.test.ts`                                       | Referrer name on the form and on leads added by staff                                    |
+| LC-13 | Lead source tracking                | 4     | done     | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Source, campaign values, referrer and landing page per lead                              |
+| LC-14 | Duplicate lead detection            | 4     | done     | `apps/api/test/leads.test.ts`, `packages/db/test/leads-rls.test.ts` | Certain matches attach; uncertain ones go to review; nothing merges automatically        |
+| LC-15 | Unified lead profile                | 4     | done     | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | One contact with all phones, emails, consent answers and requests                        |
+| LC-16 | Lead timeline                       | 4     | done     | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`       | Requests, status changes, assignment, notes, merges. Messages and calls join in 5 and 6  |
 
 ## MR: missed-call recovery and communication
 
-| ID    | Requirement                              | Phase | Status   | Test reference | Notes                         |
-| ----- | ---------------------------------------- | ----- | -------- | -------------- | ----------------------------- |
-| MR-01 | Automatic SMS                            | 5     | planned  |                |                               |
-| MR-02 | WhatsApp follow-up                       | 5     | planned  |                | Behind a flag                 |
-| MR-03 | Existing-number forwarding configuration | 5     | planned  |                | Carrier steps vary by country |
-| MR-04 | Two-way messaging                        | 5     | planned  |                |                               |
-| MR-05 | Unified inbox                            | 6     | planned  |                |                               |
-| MR-06 | Automatic follow-ups                     | 6     | planned  |                |                               |
-| MR-07 | Smart retry                              | 5     | planned  |                |                               |
-| MR-08 | Customer identification                  | 5     | planned  |                |                               |
-| MR-09 | Conversation history                     | 6     | planned  |                |                               |
-| MR-10 | AI voice callback                        | 13    | deferred |                | Future roadmap                |
-| MR-11 | Human takeover                           | 6     | planned  |                |                               |
-| MR-12 | Multilingual communication               | 6     | planned  |                | Configured languages only     |
+| ID    | Requirement                              | Phase | Status   | Test reference                     | Notes                                                                                                                |
+| ----- | ---------------------------------------- | ----- | -------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| MR-01 | Automatic SMS                            | 5     | done     | `apps/api/test/telephony.test.ts`  | One text per missed call through the send gate. Real sending not run: mock sender only                               |
+| MR-02 | WhatsApp follow-up                       | 5     | deferred |                                    | Missed-call replies use SMS only. WhatsApp needs approved templates                                                  |
+| MR-03 | Existing-number forwarding configuration | 5     | partial  | `apps/web/test/telephony.test.tsx` | Forward-to number per line and provider addresses shown. Carrier forwarding steps are in TELEPHONY_TEST_CHECKLIST.md |
+| MR-04 | Two-way messaging                        | 5     | partial  | `apps/api/test/telephony.test.ts`  | Texts in both directions are stored per conversation. Staff cannot write a reply yet (Phase 6)                       |
+| MR-05 | Unified inbox                            | 6     | planned  |                                    |                                                                                                                      |
+| MR-06 | Automatic follow-ups                     | 6     | planned  |                                    |                                                                                                                      |
+| MR-07 | Smart retry                              | 5     | partial  | `apps/api/test/telephony.test.ts`  | A temporary refusal is retried with backoff. An unknown outcome is never resent                                      |
+| MR-08 | Customer identification                  | 5     | done     | `apps/api/test/telephony.test.ts`  | Callers and senders are matched to contacts by number, within one business                                           |
+| MR-09 | Conversation history                     | 6     | planned  |                                    |                                                                                                                      |
+| MR-10 | AI voice callback                        | 13    | deferred |                                    | Future roadmap                                                                                                       |
+| MR-11 | Human takeover                           | 6     | planned  |                                    |                                                                                                                      |
+| MR-12 | Multilingual communication               | 6     | planned  |                                    | Configured languages only                                                                                            |
 
 ## AI: conversation and qualification
 
@@ -134,23 +134,23 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## IN: CRM/FSM and external integrations
 
-| ID    | Requirement             | Phase    | Status   | Test reference | Notes                         |
-| ----- | ----------------------- | -------- | -------- | -------------- | ----------------------------- |
-| IN-01 | Twilio                  | 5        | planned  |                |                               |
-| IN-02 | Jobber                  | 10       | planned  |                | First CRM adapter (assumed)   |
-| IN-03 | Housecall Pro           | after 10 | deferred |                | Same adapter interface        |
-| IN-04 | Workiz                  | after 10 | deferred |                | Same adapter interface        |
-| IN-05 | ServiceTitan            | after 10 | deferred |                | Needs partner access          |
-| IN-06 | Google Calendar         | 7        | planned  |                |                               |
-| IN-07 | Cal.com                 | after 7  | deferred |                | Same calendar interface       |
-| IN-08 | Google Business Profile | 11       | planned  |                | Only what official APIs allow |
-| IN-09 | Stripe                  | 11       | planned  |                |                               |
-| IN-10 | QuickBooks              | after 11 | deferred |                |                               |
-| IN-11 | Meta Lead Ads           | 11       | planned  |                | Behind a flag                 |
-| IN-12 | Google Ads              | 11       | planned  |                | Behind a flag                 |
-| IN-13 | Webhooks                | 10       | planned  |                |                               |
-| IN-14 | Public API              | 10       | planned  |                |                               |
-| IN-15 | Integration monitoring  | 10       | planned  |                |                               |
+| ID    | Requirement             | Phase    | Status   | Test reference                                                         | Notes                                                                                          |
+| ----- | ----------------------- | -------- | -------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| IN-01 | Twilio                  | 5        | partial  | `packages/core/test/twilio.test.ts`, `apps/api/test/telephony.test.ts` | Signatures, events and sending are implemented and unit tested. Not run against a real account |
+| IN-02 | Jobber                  | 10       | planned  |                                                                        | First CRM adapter (assumed)                                                                    |
+| IN-03 | Housecall Pro           | after 10 | deferred |                                                                        | Same adapter interface                                                                         |
+| IN-04 | Workiz                  | after 10 | deferred |                                                                        | Same adapter interface                                                                         |
+| IN-05 | ServiceTitan            | after 10 | deferred |                                                                        | Needs partner access                                                                           |
+| IN-06 | Google Calendar         | 7        | planned  |                                                                        |                                                                                                |
+| IN-07 | Cal.com                 | after 7  | deferred |                                                                        | Same calendar interface                                                                        |
+| IN-08 | Google Business Profile | 11       | planned  |                                                                        | Only what official APIs allow                                                                  |
+| IN-09 | Stripe                  | 11       | planned  |                                                                        |                                                                                                |
+| IN-10 | QuickBooks              | after 11 | deferred |                                                                        |                                                                                                |
+| IN-11 | Meta Lead Ads           | 11       | planned  |                                                                        | Behind a flag                                                                                  |
+| IN-12 | Google Ads              | 11       | planned  |                                                                        | Behind a flag                                                                                  |
+| IN-13 | Webhooks                | 10       | planned  |                                                                        |                                                                                                |
+| IN-14 | Public API              | 10       | planned  |                                                                        |                                                                                                |
+| IN-15 | Integration monitoring  | 10       | planned  |                                                                        |                                                                                                |
 
 ## MK: marketing, growth and retention
 
@@ -175,7 +175,7 @@ test reference exists and passes. Updated at the end of every phase.
 | ----- | ----------------------- | ----- | ------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | DB-01 | Dashboard overview      | 9     | planned |                                                                  |                                                                                            |
 | DB-02 | Recovered leads         | 9     | planned |                                                                  |                                                                                            |
-| DB-03 | Missed calls            | 5     | planned |                                                                  |                                                                                            |
+| DB-03 | Missed calls            | 5     | done    | `apps/web/test/telephony.test.tsx`                               | Calls page with outcome filter and the fate of each reply                                  |
 | DB-04 | Live inbox              | 6     | planned |                                                                  |                                                                                            |
 | DB-05 | Lead management         | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`    | List with filters, search and paging; detail; status; assignment; notes                    |
 | DB-06 | Customer management     | 4     | partial | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`    | Customer shown on the lead with duplicate review. No separate customer list or editing yet |
@@ -212,23 +212,23 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## AD: admin, security and platform management
 
-| ID    | Requirement                  | Phase | Status  | Test reference                                                                    | Notes                                                                       |
-| ----- | ---------------------------- | ----- | ------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| AD-01 | Platform admin               | 2     | partial | `apps/api/test/platform.test.ts`                                                  | Role granted by CLI only; console lists, suspends, disables. Extended in 12 |
-| AD-02 | Multi-tenant management      | 2     | done    | `apps/api/test/platform.test.ts`, `apps/api/test/tenant-isolation.test.ts`        | Suspend and reactivate, with reason and audit                               |
-| AD-03 | User management              | 2     | done    | `apps/api/test/roles.test.ts`, `apps/api/test/invitations.test.ts`                | Invite, change role, pause, remove                                          |
-| AD-04 | Role-based access            | 2     | done    | `apps/api/test/roles.test.ts`, `apps/api/test/access.test.ts`                     | Five roles; every route declares its permission                             |
-| AD-05 | Subscription management      | 12    | planned |                                                                                   |                                                                             |
-| AD-06 | Usage management             | 12    | planned |                                                                                   |                                                                             |
-| AD-07 | Audit logs                   | 2     | partial | `apps/api/test/audit.test.ts`                                                     | Append-only log and tenant view. Search and export in 12                    |
-| AD-08 | API security                 | 2     | partial | `apps/api/test/auth.test.ts`, `apps/api/test/access.test.ts`                      | Sessions, CSRF, rate limits, fail-closed routes. Webhook signing in 4       |
-| AD-09 | Data isolation               | 2     | done    | `packages/db/test/identity-rls.test.ts`, `apps/api/test/tenant-isolation.test.ts` | Row-level security plus API checks; migration fails on an unprotected table |
-| AD-10 | Data encryption              | 12    | planned |                                                                                   | Credential encryption from 7                                                |
-| AD-11 | Consent management           | 5     | planned |                                                                                   |                                                                             |
-| AD-12 | Opt-out management           | 5     | planned |                                                                                   |                                                                             |
-| AD-13 | Data retention               | 12    | planned |                                                                                   | Evidence retention in 8                                                     |
-| AD-14 | Integration error monitoring | 10    | planned |                                                                                   |                                                                             |
-| AD-15 | Background job monitoring    | 12    | planned |                                                                                   | Queue from 1                                                                |
-| AD-16 | Backup and recovery          | 12    | planned |                                                                                   |                                                                             |
-| AD-17 | Feature flags                | 12    | planned |                                                                                   |                                                                             |
-| AD-18 | Template management          | 12    | partial | `packages/core/test/templates.test.ts`                                            | Four templates as versioned data; admin screens in 12                       |
+| ID    | Requirement                  | Phase | Status  | Test reference                                                                    | Notes                                                                                     |
+| ----- | ---------------------------- | ----- | ------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| AD-01 | Platform admin               | 2     | partial | `apps/api/test/platform.test.ts`                                                  | Role granted by CLI only; console lists, suspends, disables. Extended in 12               |
+| AD-02 | Multi-tenant management      | 2     | done    | `apps/api/test/platform.test.ts`, `apps/api/test/tenant-isolation.test.ts`        | Suspend and reactivate, with reason and audit                                             |
+| AD-03 | User management              | 2     | done    | `apps/api/test/roles.test.ts`, `apps/api/test/invitations.test.ts`                | Invite, change role, pause, remove                                                        |
+| AD-04 | Role-based access            | 2     | done    | `apps/api/test/roles.test.ts`, `apps/api/test/access.test.ts`                     | Five roles; every route declares its permission                                           |
+| AD-05 | Subscription management      | 12    | planned |                                                                                   |                                                                                           |
+| AD-06 | Usage management             | 12    | planned |                                                                                   |                                                                                           |
+| AD-07 | Audit logs                   | 2     | partial | `apps/api/test/audit.test.ts`                                                     | Append-only log and tenant view. Search and export in 12                                  |
+| AD-08 | API security                 | 2     | partial | `apps/api/test/auth.test.ts`, `apps/api/test/access.test.ts`                      | Sessions, CSRF, rate limits, fail-closed routes. Webhook signing in 4                     |
+| AD-09 | Data isolation               | 2     | done    | `packages/db/test/identity-rls.test.ts`, `apps/api/test/tenant-isolation.test.ts` | Row-level security plus API checks; migration fails on an unprotected table               |
+| AD-10 | Data encryption              | 12    | planned |                                                                                   | Credential encryption from 7                                                              |
+| AD-11 | Consent management           | 5     | partial | `apps/api/test/telephony.test.ts`                                                 | Consent is checked in the send gate. No screen to view or change a customer's consent yet |
+| AD-12 | Opt-out management           | 5     | done    | `apps/api/test/telephony.test.ts`, `packages/db/test/telephony-rls.test.ts`       | STOP and START by text, manual opt-outs, list in Setup                                    |
+| AD-13 | Data retention               | 12    | planned |                                                                                   | Evidence retention in 8                                                                   |
+| AD-14 | Integration error monitoring | 10    | planned |                                                                                   |                                                                                           |
+| AD-15 | Background job monitoring    | 12    | planned |                                                                                   | Queue from 1                                                                              |
+| AD-16 | Backup and recovery          | 12    | planned |                                                                                   |                                                                                           |
+| AD-17 | Feature flags                | 12    | planned |                                                                                   |                                                                                           |
+| AD-18 | Template management          | 12    | partial | `packages/core/test/templates.test.ts`                                            | Four templates as versioned data; admin screens in 12                                     |
