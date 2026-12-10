@@ -95,3 +95,66 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens. No approved design files were provided.
 - **Git:** branch `feature/phase-02-identity`, commit `feat(auth): add tenant-aware authentication and roles`.
 - **Next:** Phase 3, business onboarding and configuration.
+
+## Phase 3: onboarding and service templates (2026-12-10)
+
+- **Outcome:** an owner can set the business up: details and locations, services and intake questions (from an
+  industry template or by hand), service area, opening hours and holidays, a pricebook, assistant settings,
+  emergency contacts, notification preferences and team skills. A checklist shows what is left, and the business
+  stays in test mode until the required items are done and someone with permission switches it to live.
+- **Features:** ON-02 to ON-08, DB-11, DB-12, DB-16 and DB-17 done. ON-09 to ON-12, DB-13 to DB-15 and AD-18
+  partial: the configuration is stored and validated here, and the behaviour that uses it arrives in later phases.
+- **Decisions:**
+  - Templates are data in the code base (`packages/core/src/setup/templates.ts`), versioned, with permanent keys.
+    Applying one adds what is missing by key and never overwrites what a business has changed, so applying twice,
+    or two requests at once, is safe. Templates contain no prices.
+  - Money is stored and sent as whole cents. The screen converts typed amounts with string arithmetic.
+  - The same price rules are enforced three times: on screen, in the API schema, and as database checks.
+  - Assistant settings are fixed fields with options and length limits. There is no free "instructions" field, and
+    unknown fields are dropped. AI disclosure and safety escalation are not settings.
+  - Going live needs profile, location, services, hours, service area and pricing. Emergency contacts and assistant
+    settings are optional. Returning to test mode is always allowed.
+  - Prices have their own permissions (`pricing:read`, `pricing:write`), so a dispatcher can see setup without
+    seeing prices, and a technician sees neither.
+  - Responses use plain schemas. Input schemas that normalise what people type cannot be used to describe a response.
+- **Files:** `packages/shared/src/{hours,postal,business}.ts`; `packages/db/src/schema/business.ts`;
+  `packages/core/src/setup/*`; `apps/api/src/routes/setup.ts`; `apps/web/src/pages/setup/*`,
+  `apps/web/src/pages/tenant/BusinessSettingsPage.tsx`, `apps/web/src/lib/{money,tenantApi}.ts`; text area and
+  checkbox components in `packages/ui`.
+- **Database:** migration `0001_business_setup` adds `business_profiles`, `locations`, `tenant_templates`,
+  `services`, `service_questions`, `price_items`, `service_areas`, `business_hours`, `holidays` and
+  `member_services`, all under forced row-level security with same-business foreign keys. Migration
+  `0002_holiday_hours_check` tightens one check (see below). Applied to `quotering` and `quotering_test`.
+- **API:** under `/api/v1/t/:tenantId`: `profile`, `locations`, `templates` and `templates/apply`, `services` and
+  `services/:id/questions`, `service-areas` and `service-areas/check`, `hours` and `hours/status`, `holidays`,
+  `price-items`, `ai-settings`, `emergency-settings`, `notification-settings`, `team-skills` and
+  `members/:id/skills`, `onboarding`, `mode`.
+- **Checks:** Prettier clean, ESLint 0 problems, TypeScript 0 errors, 438 tests in 26 files passed (68 new API tests for
+  setup, 23 new web tests, 14 new database tests, template and shared rule tests), API, worker and web builds
+  succeeded. `drizzle-kit generate` reports no difference between the schema and the migrations. Not run this
+  phase: a live test against the built API in a browser.
+- **Found by the tests while building:**
+  - Saving emergency contacts returned a server error, because a normalising input schema was used for the
+    response. Fixed with separate response schemas.
+  - The database accepted a holiday with an opening time and no closing time, because a comparison with a missing
+    value is unknown and a check accepts unknown. The API already refused it; migration `0002` closes the gap in the
+    database and treats any such existing row as closed all day.
+- **Security checks (all automated):** every setup route answers 404 to a member of another business; a record of
+  another business cannot be changed, removed or linked by naming it under one's own path; the database refuses a
+  price or a skill that points at another business's service; every write is refused for an analyst and the data is
+  byte-for-byte unchanged afterwards; a technician cannot read prices or any setup page; a dispatcher cannot read
+  prices; the mode cannot be changed through the profile; emergency phone numbers do not appear in the audit log;
+  price changes record the old and new amount.
+- **Known limitations:**
+  - Service areas are postal codes, postal code areas and city names. Radius and drawn map areas are not supported.
+  - Opening hours cannot run past midnight. The screen edits one span per day; several spans per day work through
+    the API.
+  - Prices can be added and removed on screen; changing one in place is available through the API only. Locations
+    likewise.
+  - Templates cover plumbing, heating and cooling, roofing and cleaning, in English. Postal formats cover the US,
+    Canada, the UK, Australia and India.
+  - Test mode is recorded and enforced for activation. Nothing is sent to customers yet, so "nothing is sent in test
+    mode" becomes real, and must be tested, in the messaging and voice phases.
+  - The web screens use the interim design tokens. No approved design files were provided.
+- **Git:** branch `feature/phase-03-onboarding`, commit `feat(onboarding): add business setup and service templates`.
+- **Next:** Phase 4, lead capture and management.

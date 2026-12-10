@@ -259,7 +259,20 @@ describe('navigation by role', () => {
     mockApi({ '/api/v1/auth/me': { body: meAs('owner') } });
     renderApp('/');
     await screen.findByRole('heading', { level: 1, name: 'Acme Plumbing' });
-    expect(linkNames()).toEqual(['Overview', 'Team', 'Business settings', 'Activity log']);
+    expect(linkNames()).toEqual([
+      'Overview',
+      'Team',
+      'Business details',
+      'Activity log',
+      'Getting started',
+      'Services',
+      'Opening hours',
+      'Service area',
+      'Pricebook',
+      'Assistant',
+      'Emergencies and alerts',
+      'Team skills',
+    ]);
   });
 
   it('shows a technician only the overview, and no platform pages', async () => {

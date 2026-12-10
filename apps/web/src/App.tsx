@@ -34,6 +34,30 @@ const BusinessSettingsPage = lazy(() =>
 const TeamPage = lazy(() =>
   import('./pages/tenant/TeamPage').then((m) => ({ default: m.TeamPage })),
 );
+const SetupPage = lazy(() =>
+  import('./pages/setup/SetupPage').then((m) => ({ default: m.SetupPage })),
+);
+const ServicesPage = lazy(() =>
+  import('./pages/setup/ServicesPage').then((m) => ({ default: m.ServicesPage })),
+);
+const HoursPage = lazy(() =>
+  import('./pages/setup/HoursPage').then((m) => ({ default: m.HoursPage })),
+);
+const ServiceAreaPage = lazy(() =>
+  import('./pages/setup/ServiceAreaPage').then((m) => ({ default: m.ServiceAreaPage })),
+);
+const PricingPage = lazy(() =>
+  import('./pages/setup/PricingPage').then((m) => ({ default: m.PricingPage })),
+);
+const AssistantPage = lazy(() =>
+  import('./pages/setup/AssistantPage').then((m) => ({ default: m.AssistantPage })),
+);
+const AlertsPage = lazy(() =>
+  import('./pages/setup/AlertsPage').then((m) => ({ default: m.AlertsPage })),
+);
+const SkillsPage = lazy(() =>
+  import('./pages/setup/AlertsPage').then((m) => ({ default: m.SkillsPage })),
+);
 
 export function App({ queryClient }: { queryClient: QueryClient }) {
   return (
@@ -56,6 +80,14 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route index element={<OverviewPage />} />
               <Route path="team" element={<TeamPage />} />
               <Route path="settings" element={<BusinessSettingsPage />} />
+              <Route path="setup" element={<SetupPage />} />
+              <Route path="services" element={<ServicesPage />} />
+              <Route path="hours" element={<HoursPage />} />
+              <Route path="service-area" element={<ServiceAreaPage />} />
+              <Route path="pricing" element={<PricingPage />} />
+              <Route path="assistant" element={<AssistantPage />} />
+              <Route path="alerts" element={<AlertsPage />} />
+              <Route path="skills" element={<SkillsPage />} />
               <Route path="audit" element={<AuditLogPage />} />
             </Route>
             <Route element={<PlatformGate />}>

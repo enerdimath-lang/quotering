@@ -29,6 +29,7 @@ import { registerAccessControl } from './plugins/access';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
 import { platformRoutes } from './routes/platform';
+import { setupRoutes } from './routes/setup';
 import { tenantRoutes } from './routes/tenant';
 
 export interface AppDependencies {
@@ -116,6 +117,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(healthRoutes);
   await app.register(authRoutes, { prefix: '/api/v1/auth' });
   await app.register(tenantRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(setupRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(platformRoutes, { prefix: '/api/v1/platform' });
 
   return app;
