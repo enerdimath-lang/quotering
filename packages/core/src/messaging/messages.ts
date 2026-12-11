@@ -7,6 +7,7 @@ import {
   isNull,
   newId,
   schema,
+  sql,
   withTenant,
   type Tx,
 } from '@quotering/db';
@@ -19,15 +20,16 @@ import {
   EMPTY_UTM,
   type BlockReason,
   type Channel,
+  type MessageAuthor,
   type MessagePurpose,
   type MessageStatus,
 } from '@quotering/shared';
 import { ChannelError } from '../channels/types';
 import type { DeliveryEvent, InboundMessageEvent } from '../channels/twilio';
 import { clock } from '../identity/context';
-import { sendMessageJob, SEND_RETRY_LIMIT } from '../jobRegistry';
+import { aiTurnJob, sendMessageJob, SEND_RETRY_LIMIT } from '../jobRegistry';
 import { createLeadIn, lockKey, matchContact } from '../leads/intake';
-import { readProfileRow } from '../setup/profile';
+import { parseAiSettings, readProfileRow } from '../setup/profile';
 import {
   availableChannels,
   findCalledNumber,
@@ -51,7 +53,7 @@ const {
 type NumberRow = typeof phoneNumbers.$inferSelect;
 
 /** Purposes that are sent without a person asking for them. They get the strictest rules. */
-const AUTOMATED: readonly MessagePurpose[] = ['missed_call_reply', 'marketing'];
+const AUTOMATED: readonly MessagePurpose[] = ['missed_call_reply', 'marketing', 'follow_up'];
 const MISSED_CALL_REPLY_GAP_MS = 30 * 60 * 1000;
 const AUTOMATED_PER_DAY = 3;
 
@@ -197,6 +199,10 @@ export async function sendGate(
 
 // ---- Conversations ----
 
+/** The start of a message, for the conversation list. */
+export const preview = (body: string): string =>
+  body.length > 120 ? `${body.slice(0, 117)}...` : body;
+
 export async function findOrCreateConversation(
   tx: Tx,
   tenantId: string,
@@ -259,6 +265,9 @@ export interface NewMessage {
   callId?: string | null;
   /** When the event that caused this message happened. */
   triggeredAt: Date;
+  /** Who wrote it. Fixed wording sent by the platform is `system`. */
+  author?: Exclude<MessageAuthor, 'customer'>;
+  authorMembershipId?: string | null;
 }
 
 /**
@@ -302,6 +311,8 @@ export async function queueMessage(
     tenantId,
     conversationId: input.conversationId,
     direction: 'outbound',
+    author: input.author ?? 'system',
+    authorMembershipId: input.authorMembershipId ?? null,
     body: input.body,
     purpose: input.purpose,
     status,
@@ -371,7 +382,11 @@ export async function sendQueuedMessage(
         .where(and(eq(messages.tenantId, tenantId), eq(messages.id, messageId)));
       return { outcome: 'unconfirmed' as const };
     }
-    if (message.status !== 'queued' || !message.purpose) return { outcome: 'skipped' as const };
+    const channel = conversation.channel;
+    // Website chat has no provider: its messages are never queued for one.
+    if (message.status !== 'queued' || !message.purpose || channel === 'web_chat') {
+      return { outcome: 'skipped' as const };
+    }
 
     // Things may have changed since the message was created: an opt-out may have arrived.
     const blockedReason = await sendGateForRetry(deps, tx, tenantId, sendable, clock(deps));
@@ -389,7 +404,7 @@ export async function sendQueuedMessage(
     return {
       outcome: null,
       request: {
-        channel: conversation.channel,
+        channel,
         from: number.number,
         to: conversation.address,
         body: message.body,
@@ -413,7 +428,7 @@ export async function sendQueuedMessage(
       const now = values.sentAt ?? clock(deps);
       await tx
         .update(conversations)
-        .set({ lastMessageAt: now })
+        .set({ lastMessageAt: now, lastMessagePreview: preview(claimed.body) })
         .where(
           and(eq(conversations.tenantId, tenantId), eq(conversations.id, claimed.conversationId)),
         );
@@ -475,7 +490,7 @@ async function sendGateForRetry(
   { message, conversation, number }: Sendable,
   now: Date,
 ): Promise<BlockReason | null> {
-  if (!message.purpose) return null;
+  if (!message.purpose || conversation.channel === 'web_chat') return null;
   const reason = await sendGate(deps, tx, tenantId, {
     channel: conversation.channel,
     to: conversation.address,
@@ -547,22 +562,19 @@ export async function handleInboundMessage(
       },
       now,
     );
+    const inboundId = newId();
     await tx.insert(messages).values({
-      id: newId(),
+      id: inboundId,
       tenantId,
       conversationId,
       direction: 'inbound',
+      author: 'customer',
       body: event.body,
       status: 'received',
       provider,
       providerMessageId: event.messageId,
       createdAt: now,
     });
-    await tx
-      .update(conversations)
-      .set({ lastMessageAt: now })
-      .where(and(eq(conversations.tenantId, tenantId), eq(conversations.id, conversationId)));
-
     let leadId = await openLeadOf(tx, tenantId, match.contactId);
     if (!leadId && intent === null) {
       const created = await createLeadIn(
@@ -603,6 +615,49 @@ export async function handleInboundMessage(
         createdAt: now,
       });
     await note('message_received', { body: event.body, channel: event.channel });
+
+    const [conversation] = await tx
+      .update(conversations)
+      .set({
+        lastMessageAt: now,
+        lastMessagePreview: preview(event.body),
+        unreadCount: sql`${conversations.unreadCount} + 1`,
+        // A new message reopens a closed conversation.
+        status: 'open',
+        ...(leadId ? { leadId } : {}),
+      })
+      .where(and(eq(conversations.tenantId, tenantId), eq(conversations.id, conversationId)))
+      .returning({ aiMode: conversations.aiMode });
+
+    // STOP, START and HELP are answered with fixed wording and never reach the assistant.
+    // "Yes" and "Start" are opt-in words only for someone who had opted out. From anyone else
+    // they are an ordinary answer, for example to a yes-or-no question.
+    let ordinary = intent === null;
+    if (intent === 'start') {
+      const [optedOut] = await tx
+        .select({ id: suppressions.id })
+        .from(suppressions)
+        .where(
+          and(
+            eq(suppressions.tenantId, tenantId),
+            eq(suppressions.channel, event.channel),
+            eq(suppressions.address, event.from),
+            isNull(suppressions.liftedAt),
+          ),
+        )
+        .limit(1);
+      ordinary = !optedOut;
+    }
+    if (ordinary && conversation?.aiMode === 'active') {
+      const profile = await readProfileRow(tx, tenantId);
+      if (parseAiSettings(profile?.aiSettings).enabled) {
+        await deps.jobs.enqueue(
+          aiTurnJob,
+          { tenantId, conversationId, messageId: inboundId },
+          { tx },
+        );
+      }
+    }
 
     const reply = (purpose: MessagePurpose, kind: string, body: string) =>
       queueMessage(

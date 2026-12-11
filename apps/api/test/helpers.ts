@@ -4,10 +4,15 @@ import {
   JobQueue,
   loadConfig,
   MemoryMailer,
+  aiTurnJob,
+  followUpJob,
+  MockAiProvider,
   MockSender,
   recoverCallJob,
   recoverMissedCall,
   sendMessageJob,
+  runAiTurn,
+  runFollowUp,
   sendQueuedMessage,
   type AppConfig,
 } from '@quotering/core';
@@ -27,8 +32,10 @@ export interface TestApp {
   config: AppConfig;
   /** Records every text message the app tried to send. Reaches nobody. */
   sender: MockSender;
+  /** The rule-based assistant. Tests can queue exact outputs on it. */
+  ai: MockAiProvider;
   /** Jobs enqueued through the messaging services and not yet run. */
-  pendingJobs: Array<{ name: string; data: unknown }>;
+  pendingJobs: Array<{ name: string; data: unknown; startAfter?: Date | undefined }>;
   /** Runs pending telephony jobs the way the worker would: all of them, or the first `limit`. */
   runJobs: (limit?: number) => Promise<string[]>;
   close: () => Promise<void>;
@@ -70,7 +77,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const enqueuer: Pick<JobQueue, 'enqueue'> = {
     enqueue: async (job, data, enqueueOptions) => {
       const id = await jobs.enqueue(job, data, enqueueOptions);
-      pendingJobs.push({ name: job.name, data });
+      const startAfter = enqueueOptions?.startAfter;
+      pendingJobs.push({
+        name: job.name,
+        data,
+        startAfter: startAfter instanceof Date ? startAfter : undefined,
+      });
       return id;
     },
   };
@@ -81,15 +93,24 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     whatsappEnabled: config.WHATSAPP_ENABLED,
     ...(options.now ? { now: options.now } : {}),
   };
+  const ai = new MockAiProvider();
+  const assistant = { ...messaging, ai };
   const runJobs = async (limit = Number.POSITIVE_INFINITY) => {
     const outcomes: string[] = [];
     while (outcomes.length < limit) {
-      const next = pendingJobs.shift();
+      // A job scheduled for later waits until the test's clock reaches it.
+      const current = (options.now ?? (() => new Date()))();
+      const index = pendingJobs.findIndex((job) => !job.startAfter || job.startAfter <= current);
+      const next = index === -1 ? undefined : pendingJobs.splice(index, 1)[0];
       if (!next) break;
       if (next.name === recoverCallJob.name) {
         outcomes.push(await recoverMissedCall(messaging, recoverCallJob.schema.parse(next.data)));
       } else if (next.name === sendMessageJob.name) {
         outcomes.push(await sendQueuedMessage(messaging, sendMessageJob.schema.parse(next.data)));
+      } else if (next.name === aiTurnJob.name) {
+        outcomes.push(await runAiTurn(assistant, aiTurnJob.schema.parse(next.data)));
+      } else if (next.name === followUpJob.name) {
+        outcomes.push(await runFollowUp(assistant, followUpJob.schema.parse(next.data)));
       }
     }
     return outcomes;
@@ -114,6 +135,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     mailer,
     config,
     sender,
+    ai,
     pendingJobs,
     runJobs,
     close: async () => {

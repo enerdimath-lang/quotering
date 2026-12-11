@@ -9,3 +9,5 @@ export * from './setup/index';
 export * from './leads/index';
 export * from './channels/index';
 export * from './messaging/index';
+export * from './ai/index';
+export * from './conversations/index';

@@ -1,11 +1,17 @@
 import {
+  aiTurnJob,
+  followUpJob,
   identityPurgeJob,
   purgeExpiredAuthRecords,
   recoverCallJob,
   recoverMissedCall,
+  runAiTurn,
+  runFollowUp,
   sendMessageJob,
   sendQueuedMessage,
   systemPingJob,
+  type AiDeps,
+  type AiProvider,
   type ChannelSender,
   type JobQueue,
   type Logger,
@@ -19,6 +25,7 @@ export interface WorkerDependencies {
   db: Database;
   sender: ChannelSender;
   whatsappEnabled: boolean;
+  ai: AiProvider;
 }
 
 /** Registers every job handler. Each later phase adds its handlers here. */
@@ -28,8 +35,10 @@ export async function registerHandlers({
   db,
   sender,
   whatsappEnabled,
+  ai,
 }: WorkerDependencies): Promise<void> {
   const messaging: MessagingDeps = { db, jobs, sender, whatsappEnabled };
+  const assistant: AiDeps = { ...messaging, ai };
 
   await jobs.work(systemPingJob, async (data) => {
     const lagMs = Date.now() - new Date(data.sentAt).getTime();
@@ -50,6 +59,21 @@ export async function registerHandlers({
     const outcome = await sendQueuedMessage(messaging, data, { attempt: context.attempt });
     // No phone number and no text: the message id is enough to find them.
     logger.info({ messageId: data.messageId, outcome }, 'Message send finished');
+  });
+
+  await jobs.work(aiTurnJob, async (data, context) => {
+    const outcome = await runAiTurn(assistant, data, {
+      attempt: context.attempt,
+      // On the last attempt a provider failure is recorded for a person instead of thrown.
+      lastAttempt: context.attempt >= (aiTurnJob.retryLimit ?? 0),
+    });
+    // Ids and the outcome only. Nothing the customer or the model wrote is logged.
+    logger.info({ conversationId: data.conversationId, outcome }, 'Assistant turn finished');
+  });
+
+  await jobs.work(followUpJob, async (data) => {
+    const outcome = await runFollowUp(assistant, data);
+    logger.info({ conversationId: data.conversationId, outcome }, 'Follow-up handled');
   });
 }
 

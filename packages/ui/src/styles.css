@@ -687,3 +687,48 @@ a {
   height: 1px;
   overflow: hidden;
 }
+
+/* A conversation: one bubble per message, the customer's on the left. */
+.qr-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--qr-space-3);
+}
+.qr-thread__item {
+  max-width: min(36rem, 90%);
+  padding: var(--qr-space-3);
+  border: 1px solid var(--qr-color-border);
+  border-radius: var(--qr-radius-md);
+  background: var(--qr-color-surface);
+  overflow-wrap: anywhere;
+}
+.qr-thread__item--out {
+  justify-self: end;
+  background: var(--qr-color-primary-soft);
+}
+.qr-thread__item--problem {
+  background: var(--qr-color-warning-soft);
+}
+.qr-thread__meta {
+  margin: 0 0 var(--qr-space-1);
+  font-size: var(--qr-text-sm);
+  color: var(--qr-color-text-muted);
+}
+.qr-thread__body {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.qr-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) 1fr;
+  gap: var(--qr-space-2) var(--qr-space-4);
+}
+.qr-facts dt {
+  color: var(--qr-color-text-muted);
+}
+.qr-facts dd {
+  margin: 0;
+}

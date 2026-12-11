@@ -14,14 +14,19 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type {
+  AiMode,
   BlockReason,
   CallStatus,
   Channel,
+  ConversationChannel,
+  ConversationStatus,
+  MessageAuthor,
+  ReviewReason,
   MessagePurpose,
   MessageStatus,
 } from '@quotering/shared';
 import { appRole, CALLED_NUMBER_SQL, tenantPolicy } from '../rls';
-import { tenants } from './identity';
+import { memberships, tenants } from './identity';
 import { contacts, leads } from './leads';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -145,12 +150,23 @@ export const conversations = pgTable(
   {
     id: uuid('id').primaryKey(),
     tenantId: tenantId(),
-    phoneNumberId: uuid('phone_number_id').notNull(),
+    /** The business number the thread runs on. Null for website chat. */
+    phoneNumberId: uuid('phone_number_id'),
     contactId: uuid('contact_id').notNull(),
-    channel: text('channel').$type<Channel>().notNull(),
-    /** The customer's address on the channel: an E.164 number. */
+    channel: text('channel').$type<ConversationChannel>().notNull(),
+    /** The customer's address on the channel: an E.164 number, or the hash of a chat token. */
     address: text('address').notNull(),
+    status: text('status').$type<ConversationStatus>().notNull().default('open'),
+    /** Who answers the customer. The assistant sends nothing unless this is `active`. */
+    aiMode: text('ai_mode').$type<AiMode>().notNull().default('active'),
+    needsReview: boolean('needs_review').notNull().default(false),
+    reviewReason: text('review_reason').$type<ReviewReason>(),
+    assignedMembershipId: uuid('assigned_membership_id'),
+    leadId: uuid('lead_id'),
+    /** Customer messages no team member has seen yet. */
+    unreadCount: integer('unread_count').notNull().default(0),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    lastMessagePreview: text('last_message_preview'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -166,7 +182,30 @@ export const conversations = pgTable(
       columns: [t.tenantId, t.contactId],
       foreignColumns: [contacts.tenantId, contacts.id],
     }),
-    check('conversations_channel_valid', sql`${t.channel} in ('sms', 'whatsapp')`),
+    foreignKey({
+      name: 'conversations_assignee_fk',
+      columns: [t.tenantId, t.assignedMembershipId],
+      foreignColumns: [memberships.tenantId, memberships.id],
+    }),
+    foreignKey({
+      name: 'conversations_lead_fk',
+      columns: [t.tenantId, t.leadId],
+      foreignColumns: [leads.tenantId, leads.id],
+    }),
+    index('conversations_inbox_idx').on(t.tenantId, t.status, t.lastMessageAt, t.id),
+    check('conversations_channel_valid', sql`${t.channel} in ('sms', 'whatsapp', 'web_chat')`),
+    // A phone thread needs its business number. Website chat has none.
+    check(
+      'conversations_number_matches_channel',
+      sql`(${t.channel} = 'web_chat') = (${t.phoneNumberId} is null)`,
+    ),
+    check('conversations_status_valid', sql`${t.status} in ('open', 'closed')`),
+    check('conversations_ai_mode_valid', sql`${t.aiMode} in ('active', 'paused', 'human')`),
+    check(
+      'conversations_review_has_reason',
+      sql`${t.needsReview} = (${t.reviewReason} is not null)`,
+    ),
+    check('conversations_unread_valid', sql`${t.unreadCount} >= 0`),
     tenantPolicy(),
   ],
 );
@@ -178,6 +217,10 @@ export const messages = pgTable(
     tenantId: tenantId(),
     conversationId: uuid('conversation_id').notNull(),
     direction: text('direction').$type<'inbound' | 'outbound'>().notNull(),
+    /** Who wrote it. */
+    author: text('author').$type<MessageAuthor>().notNull(),
+    /** The team member, when a person wrote it. */
+    authorMembershipId: uuid('author_membership_id'),
     body: text('body').notNull(),
     /** Null for inbound messages. */
     purpose: text('purpose').$type<MessagePurpose>(),
@@ -216,7 +259,16 @@ export const messages = pgTable(
       .where(sql`${t.providerMessageId} is not null`),
     index('messages_conversation_idx').on(t.tenantId, t.conversationId, t.createdAt),
     index('messages_call_idx').on(t.tenantId, t.callId),
+    foreignKey({
+      name: 'messages_author_fk',
+      columns: [t.tenantId, t.authorMembershipId],
+      foreignColumns: [memberships.tenantId, memberships.id],
+    }),
     check('messages_direction_valid', sql`${t.direction} in ('inbound', 'outbound')`),
+    check(
+      'messages_author_valid',
+      sql`${t.author} in ('customer', 'assistant', 'staff', 'system') and (${t.author} = 'customer') = (${t.direction} = 'inbound')`,
+    ),
     check(
       'messages_status_valid',
       sql`${t.status} in ('received', 'queued', 'sending', 'sent', 'delivered', 'failed', 'blocked', 'unconfirmed')`,

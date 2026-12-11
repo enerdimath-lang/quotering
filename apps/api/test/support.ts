@@ -45,6 +45,9 @@ const COUNTABLE = new Set([
   'webhook_events',
   'suppressions',
   'conversations',
+  'qualification_states',
+  'ai_runs',
+  'ai_tool_calls',
 ]);
 
 /** Rows a business has in a table, read with the privileged test connection. */

@@ -400,6 +400,8 @@ describe('assistant settings', () => {
       '/api/v1/auth/me': { body: meAs('owner') },
       [`${BASE}/ai-settings`]: {
         body: {
+          enabled: false,
+          followUpAfterHours: null,
           assistantName: 'Assistant',
           tone: 'friendly',
           greeting: null,

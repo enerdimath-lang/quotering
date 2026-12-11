@@ -44,10 +44,33 @@ export const sendMessageJob = defineJob({
   expireInSeconds: 60,
 });
 
+/**
+ * Lets the assistant answer one customer message. Enqueued with the message. Retried only when
+ * the provider failed; a turn that was applied is never applied again.
+ */
+export const aiTurnJob = defineJob({
+  name: 'ai.turn',
+  schema: z.object({ ...tenantJob, conversationId: z.uuid(), messageId: z.uuid() }),
+  retryLimit: 2,
+  retryDelaySeconds: 15,
+  expireInSeconds: 120,
+});
+
+/** Sends one reminder when a customer went quiet after the assistant's question. */
+export const followUpJob = defineJob({
+  name: 'conversation.follow-up',
+  schema: z.object({ ...tenantJob, conversationId: z.uuid(), afterMessageId: z.uuid() }),
+  retryLimit: 2,
+  retryDelaySeconds: 60,
+  expireInSeconds: 60,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
   identityPurgeJob,
   recoverCallJob,
   sendMessageJob,
+  aiTurnJob,
+  followUpJob,
 ];

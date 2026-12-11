@@ -1,4 +1,11 @@
-import { ConfigError, createLogger, createSender, JobQueue, loadConfig } from '@quotering/core';
+import {
+  ConfigError,
+  createLogger,
+  createAiProvider,
+  createSender,
+  JobQueue,
+  loadConfig,
+} from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
 import { loadEnvFile } from './env';
 import { registerHandlers, registerSchedules } from './handlers';
@@ -22,14 +29,17 @@ async function main(): Promise<void> {
 
   await jobs.start();
   const sender = createSender(config);
+  const ai = createAiProvider(config);
   await registerHandlers({
     jobs,
     logger,
     db: createDatabase(pool),
     sender,
     whatsappEnabled: config.WHATSAPP_ENABLED,
+    ai,
   });
   logger.info({ provider: sender.provider }, 'Message sender ready');
+  logger.info({ provider: ai.name }, 'Assistant provider ready');
   await registerSchedules(jobs);
   logger.info('Worker started');
 

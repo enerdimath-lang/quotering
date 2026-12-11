@@ -493,3 +493,11 @@ export async function addLeadNote(
     };
   });
 }
+
+/** One lead as the lists show it, inside an open transaction, or null when it is not there. */
+export async function findLeadIn(tx: Tx, tenantId: string, leadId: string): Promise<Lead | null> {
+  const [row] = await selectLeads(tx, tenantId)
+    .where(and(eq(leads.tenantId, tenantId), eq(leads.id, leadId)))
+    .limit(1);
+  return row ? toLead(row) : null;
+}

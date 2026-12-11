@@ -309,3 +309,99 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens. No approved design files were provided.
 - **Git:** branch `feature/phase-05-telephony`, commit `feat(telephony): add idempotent missed-call recovery`.
 - **Next:** Phase 6, inbox, AI conversation and human takeover.
+
+## Phase 6: inbox, AI conversation and human takeover (2026-12-11)
+
+- **Outcome:** customer texts and website chats arrive in one inbox. When a business switches the assistant on, it
+  asks the service's required questions, checks the postal code against the service area and produces a job brief;
+  a person can take over at any moment. Everything was built and tested with a rule-based stand-in for the model.
+  No real model was called, because no Anthropic credentials were provided.
+- **Features:** LC-06, MR-05, MR-06, MR-09, MR-11, AI-04, AI-07, AI-11, AI-14, AI-15, DB-04 and DB-14 done. MR-12,
+  AI-01, AI-02, AI-03, AI-05, AI-06, AI-08, AI-09, AI-10, AI-12 and AI-13 partial: the flow, storage and safety rules
+  are tested, but how well a real model reads customers has not been measured.
+- **Decisions:**
+  - The model describes; code decides. The model returns one structured reading of the conversation (intent,
+    service, urgency, answers, confidence, a short acknowledgement). Which question comes next, whether the address
+    is covered, when the lead is qualified and when a person takes over are fixed rules in
+    `packages/core/src/ai/turn.ts`.
+  - The instructions sent to the model are fixed text. What a business configured and what a customer wrote travel
+    in a separate JSON document, described to the model as data.
+  - Danger words are matched in code on every customer message before any model is called. A match sends the fixed
+    safety message, hands the conversation to a person and calls no model.
+  - Model output is validated against a schema. Invalid output is retried once with the validation problem named;
+    after that the conversation is marked for a person and nothing is sent or changed.
+  - The model's own words reach a customer only as a short acknowledgement, and only if they contain no price, no
+    confirmed booking, no promise, no link and nothing about its set-up. Otherwise fixed wording is sent. Questions,
+    the AI disclosure, the handover and closing messages are always fixed wording.
+  - The model has three read-only lookups (service area, opening hours, service details). The business comes from
+    the conversation, never from the request. Anything else is refused and recorded.
+  - The assistant takes the conversation's lock, checks again after the model answers, and discards its answer if a
+    person took over, paused it or closed the conversation in the meantime.
+  - The assistant is off for every business until switched on. `AI_PROVIDER` defaults to `mock`; a real model is
+    used only when `anthropic` is chosen and a key is present.
+  - The Anthropic adapter uses the official SDK, schema-constrained output, a cached system prompt and low effort.
+    It turns on the API's server-side fallback, so a request the model declines is re-run on a fallback model in the
+    same call.
+  - Per run, only enumerated fields, token counts and timing are stored. The model's free text is not kept, apart
+    from the summary shown to staff and the message that was sent.
+  - A website chat is opened by a random token held in the visitor's browser tab and sent in a header. Only its
+    hash is stored. Website chat messages need no provider and skip the text-message send gate.
+  - A staff reply takes the conversation over. Staff replies to phones pass the same send gate as other messages,
+    and a refusal is shown on the message.
+  - Found while testing: "Yes" from a customer was treated as an opt-in keyword and never reached the assistant.
+    START words now count as opt-in only for someone who had opted out.
+  - Live updates are polling, not a push channel. It needs no extra infrastructure at this size.
+- **Files:** `packages/shared/src/conversations.ts`; `packages/db/src/schema/{ai,telephony}.ts`;
+  `packages/core/src/ai/{provider,mock,anthropic,factory,prompt,tools,turn}.ts`,
+  `packages/core/src/conversations/{inbox,outbound,webchat}.ts`, `packages/core/src/messaging/messages.ts`,
+  `packages/core/src/jobRegistry.ts`; `apps/api/src/routes/conversations.ts`; `apps/worker/src/handlers.ts`;
+  `apps/web/src/pages/inbox/{InboxPage,ConversationPage}.tsx`, `apps/web/src/pages/public/ChatPage.tsx`,
+  `apps/web/src/pages/setup/AssistantPage.tsx`.
+- **Database:** migration `0005_conversations_ai` adds `qualification_states`, `ai_runs` and `ai_tool_calls`
+  under forced row-level security; adds status, assistant mode, review flag and reason, assignee, lead, unread
+  count and preview to `conversations`, and allows a website chat to have no phone number; adds `author` to
+  `messages`, filled in for existing rows. Applied to `quotering` and `quotering_test`. Tenant-protected
+  tables: 29.
+- **API:** under `/api/v1/t/:tenantId`: `conversations` (list, counts, assignees, detail, `messages`,
+  `ai-mode`, `assignee`, `status`, `read`). Public: `POST /api/v1/public/b/:slug/chat`, and
+  `GET` and `POST /api/v1/public/b/:slug/chat/messages`.
+- **Jobs:** `ai.turn`, `conversation.follow-up`.
+- **Configuration:** `AI_PROVIDER` (`mock` by default), `ANTHROPIC_API_KEY`, `AI_MODEL`
+  (`claude-opus-5-5` by default), documented in `.env.example`. Choosing `anthropic` without a key stops the
+  process at start-up. New dependency: `@anthropic-ai/sdk`.
+- **Checks:** Prettier clean, ESLint 0 problems, TypeScript 0 errors, 715 tests in 40 files passed in 49 seconds (26
+  new API tests, 11 AI unit tests, 13 shared rule tests, 7 database tests, 13 web tests), schema and migrations in
+  sync, API, worker and web builds succeeded. Not run: any request to a real model.
+- **Acceptance (all automated, with the rule-based provider):** a scripted text conversation and a scripted website
+  chat each reach "qualified" with a complete job brief and move the lead to qualified; output that does not fit
+  the schema is retried once, then the conversation is marked for review with nothing sent and nothing changed; a
+  message telling the assistant to ignore its instructions reaches the model only inside the conversation data, an
+  unknown tool and a malformed argument are refused and recorded, and a reply repeating the set-up is replaced by
+  fixed wording; a lookup naming another business's service is refused as not found; a danger message sends the
+  fixed safety message, alerts a person and makes no model call; after a person writes, takes over or pauses, the
+  assistant sends nothing, including an answer it was producing at that moment; with default configuration, and
+  with a key but no explicit choice, the rule-based provider is used.
+- **Security checks (all automated):** each business sees only its own conversations, qualification data, runs and
+  tool calls, and the database refuses rows that point across businesses; another business's session gets 404 on
+  every inbox route; technicians and analysts get 403; a chat token opens one chat in one business, a wrong or
+  malformed token opens nothing, and the token is not stored; automated chat starts are dropped with the same
+  answer as real ones; provider errors do not echo the request.
+- **Known limitations:**
+  - Reading quality with a real model is unmeasured. An evaluation set of real conversations is needed before the
+    assistant is switched on for customers.
+  - The Anthropic adapter was exercised with a stand-in client only. The server-side fallback is a beta feature of
+    the API.
+  - Danger words are a fixed list in English, Spanish and French plus the business's own. A danger described in
+    other words relies on the model's urgency reading.
+  - Photo questions are skipped in conversation; photo intake is Phase 8.
+  - The assistant gives no prices and offers no appointment times yet (Phases 8 and 7). The two settings exist but
+    have no effect.
+  - The after-hours setting and the high-value threshold are stored but not applied yet.
+  - No notification when a conversation needs a person; it shows in the inbox only.
+  - A reminder that falls in quiet hours is not sent later.
+  - The chat is a hosted page. There is no widget to embed in a business's own site.
+  - A staff reply sent twice by a double request is stored twice; the button is disabled while sending.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-06-inbox-ai`, commit
+  `feat(inbox): add unified inbox, AI qualification and human takeover`.
+- **Next:** Phase 7, scheduling and handoff.

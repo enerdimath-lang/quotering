@@ -2,6 +2,7 @@ import {
   createLogger,
   identityPurgeJob,
   JobQueue,
+  MockAiProvider,
   MockSender,
   systemPingJob,
 } from '@quotering/core';
@@ -38,6 +39,7 @@ describe('worker', () => {
       db,
       sender: new MockSender(),
       whatsappEnabled: false,
+      ai: new MockAiProvider(),
     });
     await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
     await vi.waitFor(

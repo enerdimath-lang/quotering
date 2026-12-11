@@ -30,6 +30,8 @@ export interface RequestOptions<T extends z.ZodType> {
   /** Schema of the success response. The response is rejected if it does not match. */
   schema: T;
   signal?: AbortSignal;
+  /** Extra request headers, for example the access token of a website chat. */
+  headers?: Record<string, string>;
   /** Statuses that carry a valid body even though they are not 2xx (for example readiness 503). */
   acceptStatuses?: number[];
 }
@@ -46,7 +48,7 @@ export async function apiRequest<T extends z.ZodType>(
     throw new Error('API paths must be relative to the application origin');
   }
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { ...options.headers, accept: 'application/json' };
   if (options.body !== undefined) headers['content-type'] = 'application/json';
   if (method !== 'GET') headers['x-quotering-csrf'] = '1';
 

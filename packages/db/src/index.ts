@@ -5,6 +5,7 @@ export * from './rls';
 export * from './tenancy';
 export * as schema from './schema/index';
 export {
+  aliasedTable,
   and,
   asc,
   desc,

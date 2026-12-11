@@ -72,8 +72,8 @@ beforeAll(async () => {
         [s.conversation, s.tenant, s.numberId, s.contact, s.customer],
       );
       await admin.query(
-        `insert into messages (id, tenant_id, conversation_id, direction, body, purpose, status, call_id)
-         values ($1, $2, $3, 'outbound', 'Sorry we missed you', 'missed_call_reply', 'sent', $4)`,
+        `insert into messages (id, tenant_id, conversation_id, direction, author, body, purpose, status, call_id)
+         values ($1, $2, $3, 'outbound', 'system', 'Sorry we missed you', 'missed_call_reply', 'sent', $4)`,
         [s.message, s.tenant, s.conversation, s.call],
       );
       await admin.query(
@@ -261,6 +261,7 @@ describe('telephony constraints', () => {
           tenantId: a.tenant,
           conversationId: a.conversation,
           direction: 'outbound',
+          author: 'system',
           body: 'Hello',
           purpose: 'missed_call_reply',
           status,

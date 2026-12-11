@@ -522,6 +522,10 @@ export const AFTER_HOURS_BEHAVIOURS = [
  * nothing here can switch off AI disclosure, safety escalation or the pricing and booking rules.
  */
 export const aiSettingsSchema = z.object({
+  /** Let the assistant answer customers. Off until the business switches it on. */
+  enabled: z.boolean().default(false),
+  /** Hours of silence after which the assistant sends one reminder. Null for never. */
+  followUpAfterHours: z.number().int().min(1).max(72).nullable().default(null),
   assistantName: z.string().trim().min(1).max(40).default('Assistant'),
   tone: z.enum(AI_TONES).default('friendly'),
   greeting: optionalText(300).default(null),
@@ -543,6 +547,8 @@ export type AiSettings = z.infer<typeof aiSettingsSchema>;
  * document has a plain counterpart here.
  */
 export const aiSettingsResponseSchema = z.object({
+  enabled: z.boolean(),
+  followUpAfterHours: z.number().int().nullable(),
   assistantName: z.string(),
   tone: z.enum(AI_TONES),
   greeting: z.string().nullable(),

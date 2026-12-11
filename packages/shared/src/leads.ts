@@ -72,6 +72,9 @@ export const TIMELINE_EVENT_TYPES = [
   'message_received',
   'opted_out',
   'opted_in',
+  'lead_qualified',
+  'handed_to_person',
+  'person_took_over',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 

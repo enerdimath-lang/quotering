@@ -40,6 +40,9 @@ export function buildNavigation(
     if (roleHasPermission(membership.role, 'leads:read')) {
       items.push({ to: `${base}/leads`, label: 'Leads' });
     }
+    if (roleHasPermission(membership.role, 'conversations:read')) {
+      items.push({ to: `${base}/inbox`, label: 'Inbox' });
+    }
     if (roleHasPermission(membership.role, 'calls:read')) {
       items.push({ to: `${base}/calls`, label: 'Calls' });
     }
