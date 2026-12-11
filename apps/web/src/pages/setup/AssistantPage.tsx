@@ -74,6 +74,8 @@ export function AssistantPage() {
     }
     setThresholdError(undefined);
     save.mutate({
+      enabled: values.enabled === 'on',
+      followUpAfterHours: values.followUpAfterHours ? Number(values.followUpAfterHours) : null,
       assistantName: values.assistantName,
       tone: values.tone,
       greeting: blankToNull(values.greeting),
@@ -112,6 +114,12 @@ export function AssistantPage() {
             {save.isError ? <Alert tone="danger">{errorMessage(save.error)}</Alert> : null}
             {save.isSuccess ? <Alert tone="success">Saved.</Alert> : null}
             <fieldset className="qr-fieldset" disabled={!canEdit}>
+              <CheckboxField
+                label="Let the assistant answer customers"
+                name="enabled"
+                defaultChecked={settings.data.enabled}
+                hint="When this is off, messages wait in the inbox for your team."
+              />
               <div className="qr-grid-2">
                 <TextField
                   label="Assistant name"
@@ -143,6 +151,19 @@ export function AssistantPage() {
                     value: String(count),
                     label: count === 1 ? '1 misunderstanding' : `${count} misunderstandings`,
                   }))}
+                />
+                <SelectField
+                  label="Remind a customer who stops answering"
+                  name="followUpAfterHours"
+                  defaultValue={String(settings.data.followUpAfterHours ?? '')}
+                  options={[
+                    { value: '', label: 'Never' },
+                    ...[1, 2, 4, 12, 24, 48].map((hours) => ({
+                      value: String(hours),
+                      label: hours === 1 ? 'After 1 hour' : `After ${hours} hours`,
+                    })),
+                  ]}
+                  hint="One reminder at most, and never during quiet hours."
                 />
                 <TextField
                   label="Send larger jobs to a person above"

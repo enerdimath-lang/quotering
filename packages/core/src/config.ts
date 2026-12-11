@@ -54,6 +54,11 @@ export const configSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /** Who reads customer messages for the assistant. `mock` works by fixed rules and calls nobody. */
+  AI_PROVIDER: z.enum(['mock', 'anthropic']).default('mock'),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  /** The model used when AI_PROVIDER is anthropic. */
+  AI_MODEL: z.string().min(1).default('claude-opus-5-5'),
   /** SMTP connection string, for example smtps://user:pass@smtp.example.com. Required in production. */
   SMTP_URL: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
@@ -92,6 +97,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (config.NODE_ENV === 'production' && !config.SMTP_URL) {
     throw new ConfigError(['SMTP_URL is required in production']);
+  }
+  if (config.AI_PROVIDER === 'anthropic' && !config.ANTHROPIC_API_KEY) {
+    throw new ConfigError(['ANTHROPIC_API_KEY is required when AI_PROVIDER is anthropic']);
   }
   if (config.CHANNEL_PROVIDER === 'twilio') {
     const missing = (['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'PUBLIC_API_URL'] as const).filter(

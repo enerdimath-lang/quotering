@@ -74,6 +74,15 @@ const LeadDetailPage = lazy(() =>
 const DuplicatesPage = lazy(() =>
   import('./pages/leads/LeadDetailPage').then((m) => ({ default: m.DuplicatesPage })),
 );
+const InboxPage = lazy(() =>
+  import('./pages/inbox/InboxPage').then((m) => ({ default: m.InboxPage })),
+);
+const ConversationPage = lazy(() =>
+  import('./pages/inbox/ConversationPage').then((m) => ({ default: m.ConversationPage })),
+);
+const ChatPage = lazy(() =>
+  import('./pages/public/ChatPage').then((m) => ({ default: m.ChatPage })),
+);
 const RequestPage = lazy(() =>
   import('./pages/public/RequestPage').then((m) => ({ default: m.RequestPage })),
 );
@@ -101,6 +110,16 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
           }
         />
 
+        {/* The public chat of a business. No account is needed. */}
+        <Route
+          path="c/:slug"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <ChatPage />
+            </Suspense>
+          }
+        />
+
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
@@ -110,6 +129,8 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="leads" element={<LeadsPage />} />
               <Route path="leads/:leadId" element={<LeadDetailPage />} />
               <Route path="duplicates" element={<DuplicatesPage />} />
+              <Route path="inbox" element={<InboxPage />} />
+              <Route path="inbox/:conversationId" element={<ConversationPage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />

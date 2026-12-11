@@ -61,7 +61,11 @@ const toQuestion = (row: typeof serviceQuestions.$inferSelect): ServiceQuestion 
   required: row.required,
 });
 
-async function loadServices(tx: Tx, tenantId: string, serviceId?: string): Promise<Service[]> {
+export async function loadServices(
+  tx: Tx,
+  tenantId: string,
+  serviceId?: string,
+): Promise<Service[]> {
   const rows = await tx
     .select()
     .from(services)

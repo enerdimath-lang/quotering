@@ -33,6 +33,7 @@ import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
 import { platformRoutes } from './routes/platform';
 import { leadRoutes } from './routes/leads';
+import { chatRoutes, conversationRoutes } from './routes/conversations';
 import { publicRoutes } from './routes/public';
 import { setupRoutes } from './routes/setup';
 import { telephonyRoutes } from './routes/telephony';
@@ -140,8 +141,10 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(setupRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(leadRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(telephonyRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(conversationRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(twilioWebhookRoutes);
   await app.register(publicRoutes, { prefix: '/api/v1/public' });
+  await app.register(chatRoutes, { prefix: '/api/v1/public' });
   await app.register(platformRoutes, { prefix: '/api/v1/platform' });
 
   return app;

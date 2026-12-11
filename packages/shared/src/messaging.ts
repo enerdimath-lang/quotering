@@ -8,6 +8,9 @@ import { MAX_PAGE_SIZE, pageOf } from './pagination';
 
 export const CHANNELS = ['sms', 'whatsapp'] as const;
 export type Channel = (typeof CHANNELS)[number];
+/** Every place a conversation can happen. Website chat has no provider and no phone number. */
+export const CONVERSATION_CHANNELS = [...CHANNELS, 'web_chat'] as const;
+export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number];
 export const CHANNEL_LABELS: Record<Channel, string> = {
   sms: 'Text message',
   whatsapp: 'WhatsApp',
@@ -23,6 +26,7 @@ export const MESSAGE_PURPOSES = [
   'transactional',
   'marketing',
   'opt_out_confirmation',
+  'follow_up',
 ] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 
@@ -248,7 +252,7 @@ export const phoneNumberListSchema = z.object({
 export const messageSchema = z.object({
   id: idSchema,
   direction: z.enum(['inbound', 'outbound']),
-  channel: z.enum(CHANNELS),
+  channel: z.enum(CONVERSATION_CHANNELS),
   body: z.string(),
   purpose: z.enum(MESSAGE_PURPOSES).nullable(),
   status: z.enum(MESSAGE_STATUSES),

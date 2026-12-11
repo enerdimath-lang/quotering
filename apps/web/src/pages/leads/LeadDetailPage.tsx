@@ -74,6 +74,12 @@ export function describeEvent(event: TimelineEvent): string {
       return 'Asked not to receive messages';
     case 'opted_in':
       return 'Agreed to receive messages again';
+    case 'lead_qualified':
+      return 'The assistant collected everything needed';
+    case 'handed_to_person':
+      return 'The assistant handed the conversation to a person';
+    case 'person_took_over':
+      return 'A person took over the conversation';
   }
 }
 
