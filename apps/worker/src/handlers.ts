@@ -1,5 +1,13 @@
 import {
   aiTurnJob,
+  calendarReconcileJob,
+  calendarSyncJob,
+  reconcileCalendar,
+  reminderJob,
+  sendReminder,
+  syncAppointment,
+  type CalendarProvider,
+  type SchedulingDeps,
   followUpJob,
   identityPurgeJob,
   purgeExpiredAuthRecords,
@@ -26,6 +34,8 @@ export interface WorkerDependencies {
   sender: ChannelSender;
   whatsappEnabled: boolean;
   ai: AiProvider;
+  calendar: CalendarProvider | null;
+  credentialsKey: Buffer | null;
 }
 
 /** Registers every job handler. Each later phase adds its handlers here. */
@@ -36,9 +46,12 @@ export async function registerHandlers({
   sender,
   whatsappEnabled,
   ai,
+  calendar,
+  credentialsKey,
 }: WorkerDependencies): Promise<void> {
   const messaging: MessagingDeps = { db, jobs, sender, whatsappEnabled };
   const assistant: AiDeps = { ...messaging, ai };
+  const scheduling: SchedulingDeps = { ...messaging, calendar, credentialsKey };
 
   await jobs.work(systemPingJob, async (data) => {
     const lagMs = Date.now() - new Date(data.sentAt).getTime();
@@ -71,6 +84,24 @@ export async function registerHandlers({
     logger.info({ conversationId: data.conversationId, outcome }, 'Assistant turn finished');
   });
 
+  await jobs.work(calendarSyncJob, async (data, context) => {
+    const outcome = await syncAppointment(scheduling, data, {
+      lastAttempt: context.attempt >= (calendarSyncJob.retryLimit ?? 0),
+    });
+    logger.info({ appointmentId: data.appointmentId, outcome }, 'Calendar write finished');
+  });
+
+  await jobs.work(calendarReconcileJob, async () => {
+    const queued = await reconcileCalendar(scheduling);
+    if (queued > 0)
+      logger.warn({ queued }, 'Calendar writes were waiting and have been queued again');
+  });
+
+  await jobs.work(reminderJob, async (data) => {
+    const outcome = await sendReminder(scheduling, data);
+    logger.info({ appointmentId: data.appointmentId, outcome }, 'Appointment reminder handled');
+  });
+
   await jobs.work(followUpJob, async (data) => {
     const outcome = await runFollowUp(assistant, data);
     logger.info({ conversationId: data.conversationId, outcome }, 'Follow-up handled');
@@ -80,4 +111,5 @@ export async function registerHandlers({
 /** Recurring jobs. Called once at worker start; re-registering replaces the schedule. */
 export async function registerSchedules(jobs: JobQueue): Promise<void> {
   await jobs.schedule(identityPurgeJob, '17 * * * *', {});
+  await jobs.schedule(calendarReconcileJob, '*/10 * * * *', {});
 }

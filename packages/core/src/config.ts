@@ -59,6 +59,16 @@ export const configSchema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   /** The model used when AI_PROVIDER is anthropic. */
   AI_MODEL: z.string().min(1).default('claude-opus-5-5'),
+  /** Google Calendar. All three are needed together, with PUBLIC_API_URL; without them it is off. */
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  /** 32 random bytes as base64. Encrypts stored integration credentials. */
+  CREDENTIALS_ENCRYPTION_KEY: z
+    .string()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, {
+      message: 'must be 32 bytes, base64 encoded',
+    })
+    .optional(),
   /** SMTP connection string, for example smtps://user:pass@smtp.example.com. Required in production. */
   SMTP_URL: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
@@ -100,6 +110,19 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (config.AI_PROVIDER === 'anthropic' && !config.ANTHROPIC_API_KEY) {
     throw new ConfigError(['ANTHROPIC_API_KEY is required when AI_PROVIDER is anthropic']);
+  }
+  if (config.GOOGLE_CLIENT_ID || config.GOOGLE_CLIENT_SECRET) {
+    const missing = [
+      config.GOOGLE_CLIENT_ID ? null : 'GOOGLE_CLIENT_ID',
+      config.GOOGLE_CLIENT_SECRET ? null : 'GOOGLE_CLIENT_SECRET',
+      config.CREDENTIALS_ENCRYPTION_KEY ? null : 'CREDENTIALS_ENCRYPTION_KEY',
+      config.PUBLIC_API_URL ? null : 'PUBLIC_API_URL',
+    ].filter((name): name is string => name !== null);
+    if (missing.length > 0) {
+      throw new ConfigError(
+        missing.map((name) => `${name} is required to connect Google Calendar`),
+      );
+    }
   }
   if (config.CHANNEL_PROVIDER === 'twilio') {
     const missing = (['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'PUBLIC_API_URL'] as const).filter(

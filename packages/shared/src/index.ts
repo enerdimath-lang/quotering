@@ -9,3 +9,4 @@ export * from './postal';
 export * from './leads';
 export * from './messaging';
 export * from './conversations';
+export * from './scheduling';

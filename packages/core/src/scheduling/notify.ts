@@ -1,0 +1,67 @@
+import { and, asc, eq, schema, type Tx } from '@quotering/db';
+import type { BlockReason, MessageStatus } from '@quotering/shared';
+import { findOrCreateConversation, queueMessage } from '../messaging/messages';
+import type { MessagingDeps } from '../messaging/numbers';
+
+const { contactIdentities, phoneNumbers } = schema;
+
+/**
+ * Texts a customer about their appointment, in the caller's transaction.
+ *
+ * The message goes through the send gate like every other: an opted-out customer, a customer who
+ * has not agreed to be contacted, or a business that is not live gets nothing, and the reason is
+ * stored on the message. Returns null when there is no way to text this customer at all.
+ */
+export async function textCustomer(
+  deps: MessagingDeps,
+  tx: Tx,
+  tenantId: string,
+  contactId: string,
+  message: { body: string; idempotencyKey: string; now: Date },
+): Promise<{ status: MessageStatus; blockedReason: BlockReason | null } | null> {
+  const [phone] = await tx
+    .select({ value: contactIdentities.value })
+    .from(contactIdentities)
+    .where(
+      and(
+        eq(contactIdentities.tenantId, tenantId),
+        eq(contactIdentities.contactId, contactId),
+        eq(contactIdentities.kind, 'phone'),
+      ),
+    )
+    .orderBy(asc(contactIdentities.createdAt))
+    .limit(1);
+  const [number] = await tx
+    .select()
+    .from(phoneNumbers)
+    .where(and(eq(phoneNumbers.tenantId, tenantId), eq(phoneNumbers.smsEnabled, true)))
+    .orderBy(asc(phoneNumbers.createdAt))
+    .limit(1);
+  if (!phone || !number) return null;
+
+  const conversationId = await findOrCreateConversation(
+    tx,
+    tenantId,
+    { phoneNumberId: number.id, contactId, channel: 'sms', address: phone.value },
+    message.now,
+  );
+  const queued = await queueMessage(
+    deps,
+    tx,
+    tenantId,
+    {
+      conversationId,
+      contactId,
+      channel: 'sms',
+      to: phone.value,
+      number,
+      body: message.body,
+      purpose: 'appointment_reminder',
+      idempotencyKey: message.idempotencyKey,
+      triggeredAt: message.now,
+      author: 'system',
+    },
+    message.now,
+  );
+  return { status: queued.status, blockedReason: queued.blockedReason };
+}

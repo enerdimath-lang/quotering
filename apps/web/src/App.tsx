@@ -80,6 +80,18 @@ const InboxPage = lazy(() =>
 const ConversationPage = lazy(() =>
   import('./pages/inbox/ConversationPage').then((m) => ({ default: m.ConversationPage })),
 );
+const SchedulePage = lazy(() =>
+  import('./pages/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })),
+);
+const BookPage = lazy(() =>
+  import('./pages/schedule/BookPage').then((m) => ({ default: m.BookPage })),
+);
+const AppointmentPage = lazy(() =>
+  import('./pages/schedule/AppointmentPage').then((m) => ({ default: m.AppointmentPage })),
+);
+const BookingRulesPage = lazy(() =>
+  import('./pages/setup/BookingRulesPage').then((m) => ({ default: m.BookingRulesPage })),
+);
 const ChatPage = lazy(() =>
   import('./pages/public/ChatPage').then((m) => ({ default: m.ChatPage })),
 );
@@ -131,6 +143,10 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="duplicates" element={<DuplicatesPage />} />
               <Route path="inbox" element={<InboxPage />} />
               <Route path="inbox/:conversationId" element={<ConversationPage />} />
+              <Route path="calendar" element={<SchedulePage />} />
+              <Route path="calendar/book" element={<BookPage />} />
+              <Route path="calendar/:appointmentId" element={<AppointmentPage />} />
+              <Route path="booking-rules" element={<BookingRulesPage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />

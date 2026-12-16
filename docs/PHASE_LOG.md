@@ -405,3 +405,86 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
 - **Git:** branch `feature/phase-06-inbox-ai`, commit
   `feat(inbox): add unified inbox, AI qualification and human takeover`.
 - **Next:** Phase 7, scheduling and handoff.
+
+## Phase 7: scheduling and handoff (2026-12-16)
+
+- **Outcome:** the office can book a visit for a lead at a time the system knows is free, move it, cancel it and
+  record how it went. A technician sees their own visits with what the customer asked for. Customers who agreed are
+  texted a confirmation and reminders. A business can connect a Google Calendar so scheduled visits appear there.
+  Everything was built and tested with a stand-in calendar and the mock text sender. Nothing was run against a real
+  Google account, because no credentials were provided.
+- **Features:** BK-02, BK-04, BK-05, BK-07 to BK-11, BK-13 to BK-15 and DB-09 done. BK-01, BK-03, BK-06, BK-12, IN-06
+  and DB-07 partial (see traceability notes).
+- **Interruption:** the work was written on 2026-12-11 and the session ended before it was finished. On 2026-12-16
+  the backend, its tests and the five web pages were found complete but the pages were not reachable: no routes, no
+  navigation entries, no way from a lead to the booking form, and no web tests. Those were added, and the whole phase
+  was checked again from scratch before this entry was written.
+- **Decisions:**
+  - The built-in calendar is the source of truth. An external calendar receives copies; QuoteRing never reads it.
+  - Free times are computed in `packages/shared/src/scheduling.ts`, from opening hours, holidays, the length of the
+    service, travel time around visits, the shortest notice, how far ahead bookings are taken, who is trained for the
+    service, and the visits already scheduled. Times are worked out on the business's clock, so a 9:00 start stays
+    9:00 across a clock change, and an hour that does not exist that day is not offered.
+  - Double booking is refused by the database, not only by the code: an exclusion constraint forbids two scheduled
+    visits of one technician that overlap. The service checks again inside the booking transaction and turns the
+    database's refusal into "that time was just taken".
+  - A booking carries a request key. The same key returns the visit made the first time.
+  - A request outside the rules (outside hours or the service area, too soon, too far ahead, nobody trained) is
+    refused or held for a person to approve, as the business chose. Nothing is sent to the customer while it is held.
+    A double booking is always refused; it cannot be approved.
+  - An emergency may be booked at any hour only for a service marked for emergencies.
+  - Technicians reach the same routes as the office, and the services show them only visits assigned to them. Another
+    technician's visit answers 404. A technician can record the outcome of their own visit and nothing else.
+  - Texts about a visit need the customer's recorded agreement in every country and pass the send gate. A reminder
+    is a job scheduled for its time; when it runs it checks that the visit is still scheduled at the same time.
+  - Writing to an external calendar happens in a job, after the booking is saved. A failure leaves the visit marked
+    "waiting"; the job retries five times, then marks it "failed" for a person to retry. A job every ten minutes
+    queues again anything left waiting longer than 15 minutes.
+  - The Google connection asks for the narrowest scope that works (events QuoteRing itself creates). The refresh
+    token is stored encrypted with AES-256-GCM under `CREDENTIALS_ENCRYPTION_KEY`, and is never returned by the API.
+    The link to Google is valid once, for ten minutes, and is bound to the business; the return address is believed only after the person's session, membership and permission are checked.
+- **Files:** `packages/shared/src/scheduling.ts`; `packages/db/src/schema/scheduling.ts`;
+  `packages/core/src/scheduling/{appointments,calendar,sync,notify,factory}.ts`, `packages/core/src/jobRegistry.ts`,
+  `packages/core/src/config.ts`; `apps/api/src/routes/scheduling.ts`; `apps/worker/src/handlers.ts`;
+  `apps/web/src/pages/schedule/{SchedulePage,BookPage,AppointmentPage,TimePicker}.tsx`,
+  `apps/web/src/pages/setup/BookingRulesPage.tsx`, `apps/web/src/lib/schedule.ts`.
+- **Database:** migration `0006_scheduling` adds `appointments` and `calendar_connections` under forced row-level
+  security with same-business foreign keys, the `btree_gist` extension and the no-double-booking constraint, and
+  `scheduling_settings` on `business_profiles`. Applied to `quotering` and `quotering_test`. Tenant-protected
+  tables: 31.
+- **API:** under `/api/v1/t/:tenantId`: `scheduling-settings`, `appointments` (list, create), `appointments/slots`,
+  `appointments/:id` (detail, `time`, `approve`, `cancel`, `outcome`, `calendar-retry`), `calendar-connection`
+  (status, connect, disconnect). Outside it: `GET /api/v1/integrations/google/callback`.
+- **Jobs:** `calendar.sync`, `calendar.reconcile` (every ten minutes), `appointment.reminder`.
+- **Configuration:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CREDENTIALS_ENCRYPTION_KEY`, documented in
+  `.env.example`. Setting one Google value without the others, the key and `PUBLIC_API_URL` stops the process at
+  start-up. With none set, Google Calendar is off and the page says so.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 788 tests in 45 files passed (73 new: 22 API, 26 web, plus shared rule, adapter, database and worker tests), schema and migrations in sync, API, worker and web builds succeeded. The run took over twenty minutes because the development machine was almost out of memory; the tests themselves took 167 seconds. Not run: anything against a real Google account, and a live test in a browser.
+- **Acceptance (all automated):** two requests at the same moment for one technician and time: exactly one is booked
+  and the other is told the time was taken; with two free technicians both are booked, one each; offered times keep
+  the business's clock across the change to summer time, and a time typed on a device in another zone is read on the
+  business's clock; a request outside hours or the area, too soon, or with nobody trained is refused or held as
+  configured, and a held request needs a person, and a technician when none is trained; a calendar failure leaves
+  the visit saved and marked, is retried, and can be retried by hand; no confirmation or reminder goes out without
+  agreement or after an opt-out; a moved visit is reminded at its new time and a cancelled one is not reminded.
+- **Security checks (all automated):** each business sees only its own visits and calendar connection, and the
+  database refuses rows that point across businesses; another business's session gets 404 on every scheduling route;
+  analysts get 403, technicians get 403 on booking, moving, approving, cancelling and settings; a technician cannot
+  open or close another technician's visit; the connect link cannot be used twice, by someone without the permission, from
+  another business or without a session; the stored token is not readable without the key and never appears in a response;
+  booking rules are validated.
+- **Known limitations:**
+  - Not verified with a real Google account. Before use: create the OAuth client, set the three values, connect,
+    and confirm that booking, moving and cancelling a visit add, change and remove the entry.
+  - Other events in an external calendar are not read, so a technician's private appointment does not block a time.
+  - Technicians have no working hours or time off of their own; the business's opening hours apply to everyone.
+  - The assistant does not offer times to customers yet, and customers cannot book, move or cancel by themselves.
+    The "offer booking" assistant setting still has no effect.
+  - An emergency booking alerts nobody. On-call notification needs the notification work that is still open.
+  - Confirmations and reminders are texts only. A reminder that falls in quiet hours is not sent later.
+  - The calendar is a week list, not a grid, and has no drag and drop.
+  - No travel distance or route planning; travel time is one fixed number per business.
+  - One external calendar per business, Google only.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-07-scheduling`, commit `feat(booking): add availability, booking and reminders`.
+- **Next:** Phase 8, evidence and pricing.

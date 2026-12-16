@@ -12,6 +12,10 @@ import {
   type JobQueue,
   type Logger,
   type Mailer,
+  createCalendar,
+  parseCredentialsKey,
+  type CalendarProvider,
+  type SchedulingDeps,
 } from '@quotering/core';
 import { newId, type Database } from '@quotering/db';
 import Fastify, {
@@ -35,6 +39,7 @@ import { platformRoutes } from './routes/platform';
 import { leadRoutes } from './routes/leads';
 import { chatRoutes, conversationRoutes } from './routes/conversations';
 import { publicRoutes } from './routes/public';
+import { calendarCallbackRoutes, schedulingRoutes } from './routes/scheduling';
 import { setupRoutes } from './routes/setup';
 import { telephonyRoutes } from './routes/telephony';
 import { twilioWebhookRoutes } from './routes/twilioWebhooks';
@@ -49,6 +54,8 @@ export interface AppDependencies {
   mailer: Mailer;
   /** Sends text messages. Defaults to what the configuration asks for. */
   sender?: ChannelSender;
+  /** The external calendar service. Defaults to what the configuration provides. */
+  calendar?: CalendarProvider | null;
   /** Replaceable in tests, to see which jobs were enqueued. */
   enqueuer?: Pick<JobQueue, 'enqueue'>;
   /** Overridable clock for tests. */
@@ -60,6 +67,7 @@ declare module 'fastify' {
     deps: AppDependencies;
     identity: IdentityDeps;
     messaging: MessagingDeps;
+    scheduling: SchedulingDeps;
   }
 }
 
@@ -108,6 +116,18 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     ...(deps.now ? { now: deps.now } : {}),
   });
 
+  const configured = createCalendar(config);
+  app.decorate('scheduling', {
+    ...app.messaging,
+    calendar: deps.calendar === undefined ? configured.calendar : deps.calendar,
+    // A calendar supplied directly, as tests do, still needs a key for what it stores.
+    credentialsKey:
+      configured.credentialsKey ??
+      (config.CREDENTIALS_ENCRYPTION_KEY
+        ? parseCredentialsKey(config.CREDENTIALS_ENCRYPTION_KEY)
+        : null),
+  });
+
   registerErrorHandling(app);
 
   await app.register(helmet, {
@@ -120,7 +140,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     origin: allowedOrigins(config),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['content-type', 'x-quotering-csrf', 'idempotency-key'],
+    allowedHeaders: ['content-type', 'x-quotering-csrf', 'idempotency-key', 'x-chat-token'],
     maxAge: 600,
   });
 
@@ -141,6 +161,8 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(setupRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(leadRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(telephonyRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(schedulingRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(calendarCallbackRoutes, { prefix: '/api/v1/integrations' });
   await app.register(conversationRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(twilioWebhookRoutes);
   await app.register(publicRoutes, { prefix: '/api/v1/public' });

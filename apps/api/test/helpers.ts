@@ -5,6 +5,11 @@ import {
   loadConfig,
   MemoryMailer,
   aiTurnJob,
+  calendarSyncJob,
+  MockCalendar,
+  reminderJob,
+  sendReminder,
+  syncAppointment,
   followUpJob,
   MockAiProvider,
   MockSender,
@@ -32,6 +37,8 @@ export interface TestApp {
   config: AppConfig;
   /** Records every text message the app tried to send. Reaches nobody. */
   sender: MockSender;
+  /** Stands in for Google Calendar. */
+  calendar: MockCalendar;
   /** The rule-based assistant. Tests can queue exact outputs on it. */
   ai: MockAiProvider;
   /** Jobs enqueued through the messaging services and not yet run. */
@@ -62,6 +69,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     AUTH_RATE_LIMIT_PER_5_MIN: '10000',
     PUBLIC_FORM_RATE_LIMIT_PER_10_MIN: '10000',
     PUBLIC_API_URL: 'https://api.quotering.test',
+    // A fixed test key, so the app and the job runner below read each other's stored credentials.
+    CREDENTIALS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
     TWILIO_AUTH_TOKEN: TEST_TWILIO_TOKEN,
     ...options.env,
   });
@@ -94,6 +103,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     ...(options.now ? { now: options.now } : {}),
   };
   const ai = new MockAiProvider();
+  const calendar = new MockCalendar();
+  const scheduling = {
+    ...messaging,
+    calendar,
+    credentialsKey: Buffer.alloc(32, 7),
+  };
   const assistant = { ...messaging, ai };
   const runJobs = async (limit = Number.POSITIVE_INFINITY) => {
     const outcomes: string[] = [];
@@ -109,6 +124,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         outcomes.push(await sendQueuedMessage(messaging, sendMessageJob.schema.parse(next.data)));
       } else if (next.name === aiTurnJob.name) {
         outcomes.push(await runAiTurn(assistant, aiTurnJob.schema.parse(next.data)));
+      } else if (next.name === calendarSyncJob.name) {
+        outcomes.push(await syncAppointment(scheduling, calendarSyncJob.schema.parse(next.data)));
+      } else if (next.name === reminderJob.name) {
+        outcomes.push(await sendReminder(scheduling, reminderJob.schema.parse(next.data)));
       } else if (next.name === followUpJob.name) {
         outcomes.push(await runFollowUp(assistant, followUpJob.schema.parse(next.data)));
       }
@@ -117,6 +136,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   };
   const app = await buildApp({
     sender,
+    calendar,
     enqueuer,
     config,
     logger,
@@ -136,6 +156,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     config,
     sender,
     ai,
+    calendar,
     pendingJobs,
     runJobs,
     close: async () => {

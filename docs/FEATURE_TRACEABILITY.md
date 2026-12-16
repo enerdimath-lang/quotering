@@ -114,43 +114,43 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## BK: routing, booking and scheduling
 
-| ID    | Requirement                | Phase | Status  | Test reference | Notes |
-| ----- | -------------------------- | ----- | ------- | -------------- | ----- |
-| BK-01 | Calendar integration       | 7     | planned |                |       |
-| BK-02 | Availability checking      | 7     | planned |                |       |
-| BK-03 | Appointment booking        | 7     | planned |                |       |
-| BK-04 | Rescheduling               | 7     | planned |                |       |
-| BK-05 | Cancellation               | 7     | planned |                |       |
-| BK-06 | Technician availability    | 7     | planned |                |       |
-| BK-07 | Service-area validation    | 7     | planned |                |       |
-| BK-08 | Technician skill matching  | 7     | planned |                |       |
-| BK-09 | Job duration rules         | 7     | planned |                |       |
-| BK-10 | Automated reminders        | 7     | planned |                |       |
-| BK-11 | No-show tracking           | 7     | planned |                |       |
-| BK-12 | Emergency routing          | 7     | planned |                |       |
-| BK-13 | Human handoff              | 7     | planned |                |       |
-| BK-14 | Technician pre-visit brief | 7     | planned |                |       |
-| BK-15 | Booking confirmation       | 7     | planned |                |       |
+| ID    | Requirement                | Phase | Status  | Test reference                                                                | Notes                                                                                                                                      |
+| ----- | -------------------------- | ----- | ------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| BK-01 | Calendar integration       | 7     | partial | `apps/api/test/scheduling.test.ts`, `packages/core/test/calendar.test.ts`     | Built-in calendar is done. Google Calendar is write-only and tested against a stand-in, not a real account                                 |
+| BK-02 | Availability checking      | 7     | done    | `packages/shared/test/scheduling.test.ts`, `apps/api/test/scheduling.test.ts` | From hours, holidays, durations, travel time, notice, skills and QuoteRing's own visits. Other events in an external calendar are not read |
+| BK-03 | Appointment booking        | 7     | partial | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`         | Staff book from a lead. The assistant does not offer times to customers yet                                                                |
+| BK-04 | Rescheduling               | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`         | By staff. No customer self-service link                                                                                                    |
+| BK-05 | Cancellation               | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`         | By staff, with a reason. No customer self-service link                                                                                     |
+| BK-06 | Technician availability    | 7     | partial | `apps/api/test/scheduling.test.ts`                                            | From existing visits and skills. No personal working hours or time off per technician                                                      |
+| BK-07 | Service-area validation    | 7     | done    | `apps/api/test/scheduling.test.ts`                                            | Postal code checked against the service area when booking                                                                                  |
+| BK-08 | Technician skill matching  | 7     | done    | `apps/api/test/scheduling.test.ts`                                            |                                                                                                                                            |
+| BK-09 | Job duration rules         | 7     | done    | `packages/shared/test/scheduling.test.ts`, `apps/api/test/scheduling.test.ts` | Per-service duration, a default, and travel time around visits                                                                             |
+| BK-10 | Automated reminders        | 7     | done    | `apps/api/test/scheduling.test.ts`                                            | Text only, with consent, through the send gate. Not verified with a real provider                                                          |
+| BK-11 | No-show tracking           | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`         | Recorded per visit. No report yet (Phase 9)                                                                                                |
+| BK-12 | Emergency routing          | 7     | partial | `apps/api/test/scheduling.test.ts`                                            | An emergency for an eligible service can be booked at any hour. Nobody on call is alerted                                                  |
+| BK-13 | Human handoff              | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`         | Requests outside the rules are held for a person to approve                                                                                |
+| BK-14 | Technician pre-visit brief | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`         | Shown on the visit page. Not sent to the technician                                                                                        |
+| BK-15 | Booking confirmation       | 7     | done    | `apps/api/test/scheduling.test.ts`                                            | Text only, with consent. No email confirmation                                                                                             |
 
 ## IN: CRM/FSM and external integrations
 
-| ID    | Requirement             | Phase    | Status   | Test reference                                                         | Notes                                                                                          |
-| ----- | ----------------------- | -------- | -------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| IN-01 | Twilio                  | 5        | partial  | `packages/core/test/twilio.test.ts`, `apps/api/test/telephony.test.ts` | Signatures, events and sending are implemented and unit tested. Not run against a real account |
-| IN-02 | Jobber                  | 10       | planned  |                                                                        | First CRM adapter (assumed)                                                                    |
-| IN-03 | Housecall Pro           | after 10 | deferred |                                                                        | Same adapter interface                                                                         |
-| IN-04 | Workiz                  | after 10 | deferred |                                                                        | Same adapter interface                                                                         |
-| IN-05 | ServiceTitan            | after 10 | deferred |                                                                        | Needs partner access                                                                           |
-| IN-06 | Google Calendar         | 7        | planned  |                                                                        |                                                                                                |
-| IN-07 | Cal.com                 | after 7  | deferred |                                                                        | Same calendar interface                                                                        |
-| IN-08 | Google Business Profile | 11       | planned  |                                                                        | Only what official APIs allow                                                                  |
-| IN-09 | Stripe                  | 11       | planned  |                                                                        |                                                                                                |
-| IN-10 | QuickBooks              | after 11 | deferred |                                                                        |                                                                                                |
-| IN-11 | Meta Lead Ads           | 11       | planned  |                                                                        | Behind a flag                                                                                  |
-| IN-12 | Google Ads              | 11       | planned  |                                                                        | Behind a flag                                                                                  |
-| IN-13 | Webhooks                | 10       | planned  |                                                                        |                                                                                                |
-| IN-14 | Public API              | 10       | planned  |                                                                        |                                                                                                |
-| IN-15 | Integration monitoring  | 10       | planned  |                                                                        |                                                                                                |
+| ID    | Requirement             | Phase    | Status   | Test reference                                                            | Notes                                                                                                      |
+| ----- | ----------------------- | -------- | -------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| IN-01 | Twilio                  | 5        | partial  | `packages/core/test/twilio.test.ts`, `apps/api/test/telephony.test.ts`    | Signatures, events and sending are implemented and unit tested. Not run against a real account             |
+| IN-02 | Jobber                  | 10       | planned  |                                                                           | First CRM adapter (assumed)                                                                                |
+| IN-03 | Housecall Pro           | after 10 | deferred |                                                                           | Same adapter interface                                                                                     |
+| IN-04 | Workiz                  | after 10 | deferred |                                                                           | Same adapter interface                                                                                     |
+| IN-05 | ServiceTitan            | after 10 | deferred |                                                                           | Needs partner access                                                                                       |
+| IN-06 | Google Calendar         | 7        | partial  | `apps/api/test/scheduling.test.ts`, `packages/core/test/calendar.test.ts` | Adapter, OAuth flow and encrypted token storage tested with a stand-in. Needs Google credentials to verify |
+| IN-07 | Cal.com                 | after 7  | deferred |                                                                           | Same calendar interface                                                                                    |
+| IN-08 | Google Business Profile | 11       | planned  |                                                                           | Only what official APIs allow                                                                              |
+| IN-09 | Stripe                  | 11       | planned  |                                                                           |                                                                                                            |
+| IN-10 | QuickBooks              | after 11 | deferred |                                                                           |                                                                                                            |
+| IN-11 | Meta Lead Ads           | 11       | planned  |                                                                           | Behind a flag                                                                                              |
+| IN-12 | Google Ads              | 11       | planned  |                                                                           | Behind a flag                                                                                              |
+| IN-13 | Webhooks                | 10       | planned  |                                                                           |                                                                                                            |
+| IN-14 | Public API              | 10       | planned  |                                                                           |                                                                                                            |
+| IN-15 | Integration monitoring  | 10       | planned  |                                                                           |                                                                                                            |
 
 ## MK: marketing, growth and retention
 
@@ -179,9 +179,9 @@ test reference exists and passes. Updated at the end of every phase.
 | DB-04 | Live inbox              | 6     | done    | `apps/web/test/inbox.test.tsx`                                                                       | List refreshes every 15 seconds, an open conversation every 5. No push channel             |
 | DB-05 | Lead management         | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | List with filters, search and paging; detail; status; assignment; notes                    |
 | DB-06 | Customer management     | 4     | partial | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | Customer shown on the lead with duplicate review. No separate customer list or editing yet |
-| DB-07 | Job management          | 7     | planned |                                                                                                      |                                                                                            |
+| DB-07 | Job management          | 7     | partial | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | A visit and its outcome. No separate job record with parts, time or invoices               |
 | DB-08 | Quote management        | 8     | planned |                                                                                                      |                                                                                            |
-| DB-09 | Appointment management  | 7     | planned |                                                                                                      |                                                                                            |
+| DB-09 | Appointment management  | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | Week list, not a grid. Technicians see their own visits                                    |
 | DB-10 | Photo inspection viewer | 8     | planned |                                                                                                      |                                                                                            |
 | DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx`                                     | Team page from Phase 2 plus skills                                                         |
 | DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                            |

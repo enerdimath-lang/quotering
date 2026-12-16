@@ -40,6 +40,8 @@ describe('worker', () => {
       sender: new MockSender(),
       whatsappEnabled: false,
       ai: new MockAiProvider(),
+      calendar: null,
+      credentialsKey: null,
     });
     await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
     await vi.waitFor(
