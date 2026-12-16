@@ -26,6 +26,7 @@ import type {
   NotificationSettings,
   PriceKind,
   RecoverySettings,
+  SchedulingSettings,
   ServiceAreaKind,
 } from '@quotering/shared';
 import { tenantPolicy } from '../rls';
@@ -75,6 +76,11 @@ export const businessProfiles = pgTable(
     /** Missed-call reply settings. Validated by `recoverySettingsSchema` on every read and write. */
     recoverySettings: jsonb('recovery_settings')
       .$type<Partial<RecoverySettings>>()
+      .notNull()
+      .default({}),
+    /** Booking rules. Validated by `schedulingSettingsSchema` on every read and write. */
+    schedulingSettings: jsonb('scheduling_settings')
+      .$type<Partial<SchedulingSettings>>()
       .notNull()
       .default({}),
     createdAt: createdAt(),

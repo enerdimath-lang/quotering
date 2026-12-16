@@ -75,6 +75,11 @@ export const TIMELINE_EVENT_TYPES = [
   'lead_qualified',
   'handed_to_person',
   'person_took_over',
+  'appointment_booked',
+  'appointment_changed',
+  'appointment_cancelled',
+  'appointment_completed',
+  'appointment_no_show',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 

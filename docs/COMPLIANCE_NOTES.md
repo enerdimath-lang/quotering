@@ -22,6 +22,12 @@ reason and is never sent later. The checks, in order:
 | Quiet hours | Automated messages are held back during the country's quiet hours, in the business's time zone.                      | `quiet_hours`       |
 | Frequency   | At most three automated messages to one address in 24 hours, and one missed-call reply per 30 minutes.               | `rate_limited`      |
 
+Texts about a visit (the confirmation, a change, a cancellation and reminders) use the purpose
+`appointment_reminder`. They always need recorded contact consent, in every country. Staff record that consent when
+booking, by ticking that the customer agreed to texts about the visit; without it nothing is sent. A reminder is
+checked again when it is due, so it is not sent for a visit that was moved, cancelled or closed, or to a customer who
+opted out in the meantime.
+
 The second pass repeats the first five checks. It exists for the case where a customer opts out between the message
 being queued and being sent.
 

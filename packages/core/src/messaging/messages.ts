@@ -138,7 +138,8 @@ export async function sendGate(
   const needsConsent =
     input.purpose === 'marketing'
       ? 'marketing'
-      : input.purpose === 'missed_call_reply' && country.missedCallReplyNeedsConsent
+      : input.purpose === 'appointment_reminder' ||
+          (input.purpose === 'missed_call_reply' && country.missedCallReplyNeedsConsent)
         ? 'contact'
         : null;
   if (needsConsent) {

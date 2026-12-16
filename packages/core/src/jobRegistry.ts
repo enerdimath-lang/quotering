@@ -65,6 +65,38 @@ export const followUpJob = defineJob({
   expireInSeconds: 60,
 });
 
+/** Writes one appointment to the business's connected calendar, or removes its entry. */
+export const calendarSyncJob = defineJob({
+  name: 'calendar.sync',
+  schema: z.object({ ...tenantJob, appointmentId: z.uuid() }),
+  retryLimit: 5,
+  retryDelaySeconds: 30,
+  expireInSeconds: 60,
+});
+
+/** Housekeeping: queues calendar writes that have waited too long. Scheduled every ten minutes. */
+export const calendarReconcileJob = defineJob({
+  name: 'calendar.reconcile',
+  schema: z.object({}),
+  retryLimit: 1,
+  retryDelaySeconds: 60,
+  expireInSeconds: 300,
+});
+
+/** Reminds a customer of a visit. Enqueued for the reminder time when the visit is scheduled. */
+export const reminderJob = defineJob({
+  name: 'appointment.reminder',
+  schema: z.object({
+    ...tenantJob,
+    appointmentId: z.uuid(),
+    hoursBefore: z.number().int(),
+    startsAt: z.iso.datetime(),
+  }),
+  retryLimit: 3,
+  retryDelaySeconds: 60,
+  expireInSeconds: 60,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
@@ -73,4 +105,7 @@ export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   sendMessageJob,
   aiTurnJob,
   followUpJob,
+  calendarSyncJob,
+  calendarReconcileJob,
+  reminderJob,
 ];

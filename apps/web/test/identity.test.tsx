@@ -263,6 +263,7 @@ describe('navigation by role', () => {
       'Overview',
       'Leads',
       'Inbox',
+      'Calendar',
       'Calls',
       'Possible duplicates',
       'Team',
@@ -272,6 +273,7 @@ describe('navigation by role', () => {
       'Services',
       'Opening hours',
       'Service area',
+      'Booking rules',
       'Pricebook',
       'Assistant',
       'Emergencies and alerts',
@@ -280,11 +282,11 @@ describe('navigation by role', () => {
     ]);
   });
 
-  it('shows a technician only the overview, and no platform pages', async () => {
+  it('shows a technician the overview and their calendar, and no platform pages', async () => {
     mockApi({ '/api/v1/auth/me': { body: meAs('technician') } });
     renderApp('/');
     await screen.findByRole('heading', { level: 1, name: 'Acme Plumbing' });
-    expect(linkNames()).toEqual(['Overview']);
+    expect(linkNames()).toEqual(['Overview', 'Calendar']);
   });
 
   it('refuses a page the role may not see even when its address is typed in', async () => {

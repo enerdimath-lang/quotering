@@ -27,6 +27,7 @@ export const MESSAGE_PURPOSES = [
   'marketing',
   'opt_out_confirmation',
   'follow_up',
+  'appointment_reminder',
 ] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 

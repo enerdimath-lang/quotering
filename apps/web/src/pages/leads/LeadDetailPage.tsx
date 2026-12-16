@@ -80,6 +80,18 @@ export function describeEvent(event: TimelineEvent): string {
       return 'The assistant handed the conversation to a person';
     case 'person_took_over':
       return 'A person took over the conversation';
+    case 'appointment_booked':
+      return data.pending === true
+        ? 'Appointment requested, waiting for approval'
+        : 'Appointment booked';
+    case 'appointment_changed':
+      return 'Appointment moved';
+    case 'appointment_cancelled':
+      return 'Appointment cancelled';
+    case 'appointment_completed':
+      return 'Visit completed';
+    case 'appointment_no_show':
+      return 'Customer was not there for the visit';
   }
 }
 
@@ -258,6 +270,17 @@ export function LeadDetailPage() {
           </dd>
         </dl>
       </Card>
+
+      {can(membership, 'appointments:write') && lead.status !== 'lost' ? (
+        <p>
+          <Link
+            className="qr-link"
+            to={`/t/${membership.tenantId}/calendar/book?leadId=${lead.id}`}
+          >
+            Book a visit
+          </Link>
+        </p>
+      ) : null}
 
       {canWrite || canAssign ? (
         <Card title="Work on this lead">

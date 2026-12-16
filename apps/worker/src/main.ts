@@ -2,6 +2,7 @@ import {
   ConfigError,
   createLogger,
   createAiProvider,
+  createCalendar,
   createSender,
   JobQueue,
   loadConfig,
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
     sender,
     whatsappEnabled: config.WHATSAPP_ENABLED,
     ai,
+    ...createCalendar(config),
   });
   logger.info({ provider: sender.provider }, 'Message sender ready');
   logger.info({ provider: ai.name }, 'Assistant provider ready');

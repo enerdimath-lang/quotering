@@ -43,6 +43,9 @@ export function buildNavigation(
     if (roleHasPermission(membership.role, 'conversations:read')) {
       items.push({ to: `${base}/inbox`, label: 'Inbox' });
     }
+    if (roleHasPermission(membership.role, 'appointments:read_assigned')) {
+      items.push({ to: `${base}/calendar`, label: 'Calendar' });
+    }
     if (roleHasPermission(membership.role, 'calls:read')) {
       items.push({ to: `${base}/calls`, label: 'Calls' });
     }
@@ -69,6 +72,7 @@ export function buildNavigation(
         { to: `${base}/services`, label: 'Services' },
         { to: `${base}/hours`, label: 'Opening hours' },
         { to: `${base}/service-area`, label: 'Service area' },
+        { to: `${base}/booking-rules`, label: 'Booking rules' },
       );
     }
     if (has('pricing:read')) setup.push({ to: `${base}/pricing`, label: 'Pricebook' });
