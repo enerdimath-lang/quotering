@@ -48,6 +48,7 @@ import { chatRoutes, conversationRoutes } from './routes/conversations';
 import { publicRoutes } from './routes/public';
 import { evidencePublicRoutes, evidenceRoutes, fileRoutes } from './routes/evidence';
 import { pricingRoutes, quotePublicRoutes } from './routes/pricing';
+import { reportRoutes } from './routes/reports';
 import { calendarCallbackRoutes, schedulingRoutes } from './routes/scheduling';
 import { setupRoutes } from './routes/setup';
 import { telephonyRoutes } from './routes/telephony';
@@ -198,6 +199,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(calendarCallbackRoutes, { prefix: '/api/v1/integrations' });
   await app.register(pricingRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(evidenceRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(reportRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(fileRoutes, { prefix: '/api/v1/files' });
   await app.register(conversationRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(twilioWebhookRoutes);

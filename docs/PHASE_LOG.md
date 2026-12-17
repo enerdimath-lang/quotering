@@ -574,3 +574,53 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
 - **Git:** branch `feature/phase-08-evidence-pricing`, commit
   `feat(pricing): add evidence review and deterministic estimates`.
 - **Next:** Phase 9, dashboard and analytics.
+
+## Phase 9: dashboard and analytics (2026-12-17)
+
+- **Outcome:** owners, office managers and analysts get a Reports page for a chosen period: calls and missed-call
+  recovery, leads and how fast they were answered, qualification and booking, where leads came from and why they were
+  lost, quotes, four separate money figures, visits per technician and what the assistant did. Lists can be downloaded
+  as CSV and the summary as a PDF.
+- **Features:** DB-01, DB-02, AN-01 to AN-05, AN-07, AN-08 and AN-14 done. AN-06, AN-11, AN-12 and AN-13 partial (see
+  traceability notes).
+- **Decisions:**
+  - Every figure is a plain function in `packages/shared/src/analytics.ts`, fed facts read from the database, and
+    defined in words in `docs/METRICS.md`. The two must agree.
+  - A rate with nothing to divide by is `null` and shown as "No data yet". A period with nothing recorded shows an
+    empty state instead of a page of zeros.
+  - The four money figures (waiting for an answer, accepted, work completed, paid) are separate answers to separate
+    questions. Nothing adds them up, and the API response schema is strict, so a response with a total beside them
+    is refused. "Paid" is "not known" until a payment provider reports to QuoteRing; unknown is not zero. Nothing is
+    called revenue.
+  - Leads and calls recorded in test mode, and the quotes and visits of those leads, are left out.
+  - The period is whole days on the business's own calendar, worked out with the same time-zone code as booking.
+  - Figures are computed when the page is opened, from at most 50,000 rows per kind. No pre-computed tables yet.
+  - Exports need `reports:export` (owners and office managers; analysts can read but not download), are written to
+    the activity log with the list and the days but none of the content, hold names but no phone numbers or email
+    addresses, and stop at 20,000 rows with a line saying so. A cell a spreadsheet would run as a formula gets a
+    leading apostrophe.
+  - The PDF is written by a small text-only writer in `packages/core/src/analytics/pdf.ts` (Helvetica, A4), so no
+    rendering library or browser is needed.
+- **Files:** `packages/shared/src/analytics.ts`; `packages/core/src/analytics/{reports,pdf}.ts`;
+  `apps/api/src/routes/reports.ts`; `apps/web/src/pages/reports/ReportsPage.tsx`, navigation in
+  `apps/web/src/layouts/AppLayout.tsx`; `docs/METRICS.md`.
+- **Database:** no migration. Reports read existing tables under the business's row-level security.
+- **API:** under `/api/v1/t/:tenantId`: `reports/summary`, `reports/export?dataset=leads|calls|quotes|visits`,
+  `reports/summary.pdf`, each with `from` and `to`.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 953 tests in 56 files passed (49 new: shared metric tests, PDF writer tests, 12 API tests, web tests), API, worker and web builds succeeded. One earlier run stalled for 40 minutes in ESLint while the machine was short of memory; it was stopped and run again. One web test failed once from load and passed on its own and in the final run. Not run: a live test in a browser.
+- **Acceptance (all automated):** each figure has unit tests from fixture data and a written definition; the money
+  figures are never added together, and the contract refuses a total; a business with no data gets an empty state and
+  no rates; an export needs the permission, is audited, and escapes cells that start with `=`, `+`, `-`, `@`, a tab or a
+  line break.
+- **Security checks (all automated):** another business's session gets 404 on every report route and no session gets
+  401; one business's leads never appear in another's summary or file; dispatchers and technicians get 403; analysts
+  may read but get 403 on exports; a refused export leaves no audit entry.
+- **Known limitations:**
+  - "Paid" stays unknown until payments arrive in Phase 11. Lead-source cost and campaign figures also wait for it.
+  - A lead counts by its current status: one qualified and later lost counts as lost.
+  - No charts, no comparison with an earlier period, no figures by month or by service.
+  - The assistant figures count what it did, not whether it read customers correctly.
+  - Reports are computed on request. A large business will need pre-computed figures.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-09-analytics`, commit `feat(analytics): add operational dashboard and reports`.
+- **Next:** Phase 10, CRM and integrations.

@@ -265,6 +265,7 @@ describe('navigation by role', () => {
       'Inbox',
       'Calendar',
       'Quotes',
+      'Reports',
       'Calls',
       'Possible duplicates',
       'Team',
