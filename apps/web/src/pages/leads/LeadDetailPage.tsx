@@ -37,6 +37,7 @@ import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
 import { formatDateTime } from '../../lib/format';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
+import { EvidenceSection } from './EvidenceSection';
 import { StatusBadge } from './LeadsPage';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -92,6 +93,18 @@ export function describeEvent(event: TimelineEvent): string {
       return 'Visit completed';
     case 'appointment_no_show':
       return 'Customer was not there for the visit';
+    case 'evidence_requested':
+      return 'Photos requested from the customer';
+    case 'evidence_added':
+      return data.source === 'customer_link'
+        ? 'Customer sent a photo or video'
+        : 'Photo or video added';
+    case 'quote_sent':
+      return `Quote ${text(data.number)} sent`.replace('  ', ' ');
+    case 'quote_accepted':
+      return 'Customer accepted the quote';
+    case 'quote_rejected':
+      return 'Customer declined the quote';
   }
 }
 
@@ -281,6 +294,16 @@ export function LeadDetailPage() {
           </Link>
         </p>
       ) : null}
+
+      {can(membership, 'quotes:write') && lead.status !== 'lost' ? (
+        <p>
+          <Link className="qr-link" to={`/t/${membership.tenantId}/quotes/new?leadId=${lead.id}`}>
+            Write a quote
+          </Link>
+        </p>
+      ) : null}
+
+      <EvidenceSection leadId={lead.id} />
 
       {canWrite || canAssign ? (
         <Card title="Work on this lead">

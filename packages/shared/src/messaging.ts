@@ -28,6 +28,8 @@ export const MESSAGE_PURPOSES = [
   'opt_out_confirmation',
   'follow_up',
   'appointment_reminder',
+  'quote',
+  'evidence_request',
 ] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 

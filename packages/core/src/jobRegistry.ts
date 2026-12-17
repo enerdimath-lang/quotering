@@ -97,6 +97,33 @@ export const reminderJob = defineJob({
   expireInSeconds: 60,
 });
 
+/** Reminds a customer once of a quote that is still waiting for an answer. */
+export const quoteFollowUpJob = defineJob({
+  name: 'quote.follow-up',
+  schema: z.object({ ...tenantJob, quoteId: z.uuid(), sentAt: z.iso.datetime() }),
+  retryLimit: 3,
+  retryDelaySeconds: 60,
+  expireInSeconds: 60,
+});
+
+/** Has an image model describe one uploaded photo. */
+export const evidenceAnalyseJob = defineJob({
+  name: 'evidence.analyse',
+  schema: z.object({ ...tenantJob, evidenceId: z.uuid() }),
+  retryLimit: 3,
+  retryDelaySeconds: 60,
+  expireInSeconds: 120,
+});
+
+/** Housekeeping: removes files older than each business keeps them. Scheduled daily. */
+export const evidencePurgeJob = defineJob({
+  name: 'evidence.purge',
+  schema: z.object({}),
+  retryLimit: 1,
+  retryDelaySeconds: 300,
+  expireInSeconds: 900,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
@@ -108,4 +135,7 @@ export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   calendarSyncJob,
   calendarReconcileJob,
   reminderJob,
+  quoteFollowUpJob,
+  evidenceAnalyseJob,
+  evidencePurgeJob,
 ];

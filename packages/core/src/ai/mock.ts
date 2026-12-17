@@ -6,7 +6,13 @@ import {
   type Sentiment,
   type Urgency,
 } from '@quotering/shared';
-import type { AiProvider, GenerateRequest, GenerateResult, TurnContext } from './provider';
+import type {
+  AiProvider,
+  GenerateRequest,
+  GenerateResult,
+  TurnContext,
+  VisionRequest,
+} from './provider';
 
 /** An output to return as it is, an `Error` to throw, or a function of the request. */
 type Scripted = unknown;
@@ -91,9 +97,33 @@ export class MockAiProvider implements AiProvider {
     return { output: this.read(request.context), ...usage };
   }
 
+  /** Image readings to return next, in order. With none queued, images are not read at all. */
+  readonly visionScript: Scripted[] = [];
+  readonly visionRequests: VisionRequest[] = [];
+
+  /**
+   * Rules cannot look at a photo, and inventing observations would be worse than giving none. So
+   * the mock reads an image only when a test has queued the reading; otherwise it answers null,
+   * which the caller records as "no automatic reading".
+   */
+  describeImage(request: VisionRequest): Promise<GenerateResult | null> {
+    this.visionRequests.push(request);
+    const next = this.visionScript.shift();
+    if (next === undefined) return Promise.resolve(null);
+    if (next instanceof Error) return Promise.reject(next);
+    return Promise.resolve({
+      output: next,
+      model: 'mock-rules-1',
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+  }
+
   clear(): void {
     this.script.length = 0;
     this.requests.length = 0;
+    this.visionScript.length = 0;
+    this.visionRequests.length = 0;
     this.beforeAnswer = null;
   }
 

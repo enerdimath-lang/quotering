@@ -1,12 +1,12 @@
 import { and, asc, eq, schema, type Tx } from '@quotering/db';
-import type { BlockReason, MessageStatus } from '@quotering/shared';
+import type { BlockReason, MessagePurpose, MessageStatus } from '@quotering/shared';
 import { findOrCreateConversation, queueMessage } from '../messaging/messages';
 import type { MessagingDeps } from '../messaging/numbers';
 
 const { contactIdentities, phoneNumbers } = schema;
 
 /**
- * Texts a customer about their appointment, in the caller's transaction.
+ * Texts a customer about their appointment, quote or photos, in the caller's transaction.
  *
  * The message goes through the send gate like every other: an opted-out customer, a customer who
  * has not agreed to be contacted, or a business that is not live gets nothing, and the reason is
@@ -17,7 +17,7 @@ export async function textCustomer(
   tx: Tx,
   tenantId: string,
   contactId: string,
-  message: { body: string; idempotencyKey: string; now: Date },
+  message: { body: string; idempotencyKey: string; now: Date; purpose?: MessagePurpose },
 ): Promise<{ status: MessageStatus; blockedReason: BlockReason | null } | null> {
   const [phone] = await tx
     .select({ value: contactIdentities.value })
@@ -56,7 +56,7 @@ export async function textCustomer(
       to: phone.value,
       number,
       body: message.body,
-      purpose: 'appointment_reminder',
+      purpose: message.purpose ?? 'appointment_reminder',
       idempotencyKey: message.idempotencyKey,
       triggeredAt: message.now,
       author: 'system',

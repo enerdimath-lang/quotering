@@ -12,3 +12,5 @@ export * from './messaging/index';
 export * from './ai/index';
 export * from './conversations/index';
 export * from './scheduling/index';
+export * from './pricing/index';
+export * from './evidence/index';

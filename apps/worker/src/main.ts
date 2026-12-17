@@ -3,6 +3,8 @@ import {
   createLogger,
   createAiProvider,
   createCalendar,
+  createFileStorage,
+  publicApiUrl,
   createSender,
   JobQueue,
   loadConfig,
@@ -39,6 +41,9 @@ async function main(): Promise<void> {
     whatsappEnabled: config.WHATSAPP_ENABLED,
     ai,
     ...createCalendar(config),
+    ...createFileStorage(config),
+    webOrigin: config.WEB_ORIGIN,
+    apiUrl: publicApiUrl(config),
   });
   logger.info({ provider: sender.provider }, 'Message sender ready');
   logger.info({ provider: ai.name }, 'Assistant provider ready');

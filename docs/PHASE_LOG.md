@@ -488,3 +488,89 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens.
 - **Git:** branch `feature/phase-07-scheduling`, commit `feat(booking): add availability, booking and reminders`.
 - **Next:** Phase 8, evidence and pricing.
+
+## Phase 8: evidence and pricing (2026-12-17)
+
+- **Outcome:** staff and customers can add photos and videos to a lead; a photo can be read by an image model, and
+  what it reports stays "not reviewed" until a person confirms or corrects it. A business sets pricing rules, gets
+  an indicative price range for a lead from them, and writes, approves and sends quotes that the customer accepts or
+  declines on their own page. Everything was built and tested with in-memory file storage, a stand-in image reader
+  and the mock text sender. No real bucket, model or phone was used, because no credentials were provided.
+- **Features:** VI-02, VI-06, VI-07, VI-09, VI-10, PE-01 to PE-04, PE-06 to PE-08, PE-10 to PE-12, PE-14, DB-08 and
+  DB-10 done. VI-01, VI-03, VI-04, VI-05, VI-08, PE-05, PE-09, PE-13 and DB-13 partial (see traceability notes).
+- **Interruption:** the backend was written and tested on 2026-12-16, when the session stopped at a usage limit. The
+  web pages and their tests were written later that day. On 2026-12-17 the remaining items were closed (file storage
+  settings in `.env.example`, formatting, one lint error, these notes) and the whole phase was checked again from
+  scratch before this entry was written.
+- **Decisions:**
+  - The price calculation is plain arithmetic on whole cents in `packages/shared/src/pricing.ts`. It reads no clock,
+    random number or model, so the same inputs and rules always give the same range.
+  - Pricing rules are numbered versions. Saving rules adds a version; an estimate and each version of a quote keep
+    the version they were made with. The application role may add rule versions, estimates and quote versions but
+    cannot change or delete them (grants, as for the audit log).
+  - An estimate is a range or "needs an inspection" with reasons: an item priced only after inspection, required
+    intake questions still open, a postal code outside the zones when the business chose so, or nothing priced. It is
+    always marked indicative, with a fixed notice. Only a quote is a firm price.
+  - The zone comes from the lead's postal code. A zone or postal code sent with the request is ignored.
+  - A quote above the business's limit cannot be sent until someone with `quotes:approve` has approved that version.
+    Changing a quote adds a version, drops the approval and withdraws the customer's link.
+  - The customer's page is opened by a random token in the link. Only its hash is stored; the token travels to the
+    API in a header, so it stays out of addresses and logs. A draft has no link. A decision can be made once.
+  - A file is trusted for nothing it says about itself: its type is read from its first bytes and must match the
+    declared type; size limits depend on the kind; an image must have a readable size.
+  - Links to files are signed, expire after a few minutes and open one file.
+  - The image reading has a strict shape. A field outside it (a diagnosis, a cause, a repair, a price) makes the
+    reading invalid, and a text that names a price or a verdict is discarded. Certainty is "possible" or "likely";
+    there is no "certain". A reviewer's correction is held to the same rules.
+  - Texts carrying a quote link or an upload link pass the send gate. When a text is held back, staff still get the
+    link to pass on by hand, and are told why the text was not sent.
+  - A business chooses how long files are kept (30 days or more, or until removed). A daily job removes older files
+    and keeps a record that each existed.
+- **Files:** `packages/shared/src/{pricing,evidence}.ts`; `packages/db/src/schema/{pricing,evidence}.ts`;
+  `packages/core/src/pricing/{rules,quotes}.ts`, `packages/core/src/evidence/{evidence,storage,vision}.ts`,
+  `packages/core/src/ai/{provider,mock,anthropic}.ts`, `packages/core/src/{config,jobRegistry}.ts`;
+  `apps/api/src/routes/{pricing,evidence}.ts`; `apps/worker/src/{handlers,main}.ts`;
+  `apps/web/src/pages/quotes/{QuotesPage,QuotePage,QuoteLines}.tsx`, `apps/web/src/pages/setup/PricingRulesPage.tsx`,
+  `apps/web/src/pages/leads/EvidenceSection.tsx`, `apps/web/src/pages/public/QuoteViewPage.tsx`.
+- **Database:** migration `0007_evidence_pricing` adds `pricing_rule_versions`, `estimates`, `quotes`,
+  `quote_versions`, `evidence_items` and `evidence_requests` under forced row-level security with same-business
+  foreign keys, and `evidence_settings` on `business_profiles`. Applied to `quotering` and `quotering_test`.
+  Tenant-protected tables: 37.
+- **API:** under `/api/v1/t/:tenantId`: `pricing-rules` (read, save, `versions`), `estimates`,
+  `leads/:id/estimates`, `quotes` (list, create, detail, revise, `request-approval`, `approve`, `send`), evidence
+  upload, list, review, removal and photo requests, `evidence-settings`. Public: `GET /api/v1/public/b/:slug/quote`
+  and `POST .../quote/decision`, the customer's upload page, and `GET /api/v1/files/:tenantId/:evidenceId` for
+  signed links.
+- **Jobs:** `quote.follow-up`, `evidence.analyse`, `evidence.purge` (daily).
+- **Configuration:** `FILE_STORAGE` (`local` by default), `FILE_STORAGE_DIR`, `S3_ENDPOINT`, `S3_REGION`,
+  `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `FILE_URL_SIGNING_KEY` (required in production), documented
+  in `.env.example`. Choosing `s3` without its four values stops the process at start-up.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 904 tests in 52 files passed, API, worker and web builds succeeded. Found while finishing: three response types the API tests use were not exported, and two configuration tests predated the production rule for `FILE_URL_SIGNING_KEY`; both fixed, and a test for that rule added. Not run: anything against a real bucket, model or phone, and a live test in a browser.
+- **Acceptance (all automated):** the same inputs and rule version give the same range, and an old estimate keeps
+  its rules after they change; boundary cases for the minimum charge, zero quantity, the highest complexity, an
+  unknown zone and a missing required answer; a file of the wrong type, with bytes that do not match its declared
+  type, or too large is refused, and a link stops working after a few minutes; a reading with a diagnosis or a price
+  is refused, from the model and from a reviewer, and an unusable photo produces a request for another; a quote
+  above the limit cannot be sent without approval; every estimate carries the indicative notice.
+- **Security checks (all automated):** each business sees only its own rules, estimates, quotes and files, and the
+  database refuses rows that point across businesses and any change to a stored rule version, estimate or quote
+  version; another business's session gets 404 on every pricing and evidence route; analysts and technicians cannot
+  price or quote, a dispatcher cannot approve or change rules, and a technician sees only the files of a lead they
+  have a visit for; a quote or upload link opens one thing in one business, a wrong or expired one opens nothing,
+  and a draft cannot be opened by a guessed link; an upload link takes ten files and no more, also when they arrive
+  together.
+- **Known limitations:**
+  - Not verified against real services: S3 storage (request signing reproduces the published examples only), image
+    reading by a real model, and text delivery.
+  - Photos sent as picture messages (MMS or WhatsApp media) are not taken in. Customers send photos through the link.
+  - Videos are stored and shown; nothing reads them. Photos are not scanned for malware and are not resized.
+  - Materials are one amount typed per estimate. There is no materials list and no markup rule.
+  - What a customer said about budget is kept on the job brief but is not compared with an estimate.
+  - A quote is a web page. There is no PDF, no deposit and no payment (Phase 11). A quote is reminded of once.
+  - A price in the pricebook still cannot be changed in place on screen.
+  - The worker's three new handlers are thin wrappers around functions tested through the API tests; they have no
+    separate test through the queue.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-08-evidence-pricing`, commit
+  `feat(pricing): add evidence review and deterministic estimates`.
+- **Next:** Phase 9, dashboard and analytics.

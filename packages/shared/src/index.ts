@@ -10,3 +10,5 @@ export * from './leads';
 export * from './messaging';
 export * from './conversations';
 export * from './scheduling';
+export * from './pricing';
+export * from './evidence';

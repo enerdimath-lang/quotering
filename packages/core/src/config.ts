@@ -74,6 +74,22 @@ export const configSchema = z.object({
   MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
   /** Development only: emails are written to this folder when SMTP_URL is not set. */
   MAIL_OUTBOX_DIR: z.string().min(1).default('./storage/dev-mail'),
+  /** Where uploaded photos and videos are kept. `local` is a folder on this machine. */
+  FILE_STORAGE: z.enum(['local', 's3']).default('local'),
+  FILE_STORAGE_DIR: z.string().min(1).default('./storage/files'),
+  /** An S3 bucket, or a service that speaks the same protocol. All are needed for `s3`. */
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(3).max(63).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** 32 random bytes as base64. Signs the short-lived links to uploaded files. */
+  FILE_URL_SIGNING_KEY: z
+    .string()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, {
+      message: 'must be 32 bytes, base64 encoded',
+    })
+    .optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
@@ -123,6 +139,17 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
         missing.map((name) => `${name} is required to connect Google Calendar`),
       );
     }
+  }
+  if (config.FILE_STORAGE === 's3') {
+    const missing = (
+      ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const
+    ).filter((name) => !config[name]);
+    if (missing.length > 0) {
+      throw new ConfigError(missing.map((name) => `${name} is required when FILE_STORAGE is s3`));
+    }
+  }
+  if (config.NODE_ENV === 'production' && !config.FILE_URL_SIGNING_KEY) {
+    throw new ConfigError(['FILE_URL_SIGNING_KEY is required in production']);
   }
   if (config.CHANNEL_PROVIDER === 'twilio') {
     const missing = (['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'PUBLIC_API_URL'] as const).filter(

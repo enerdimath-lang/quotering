@@ -80,37 +80,37 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## VI: photo and video intelligence
 
-| ID    | Requirement                        | Phase | Status  | Test reference | Notes                                              |
-| ----- | ---------------------------------- | ----- | ------- | -------------- | -------------------------------------------------- |
-| VI-01 | Customer photo upload              | 8     | planned |                |                                                    |
-| VI-02 | Video upload                       | 8     | planned |                | Stored and reviewable; no automated video analysis |
-| VI-03 | Image understanding                | 8     | planned |                |                                                    |
-| VI-04 | Possible visible damage indicators | 8     | planned |                | Observations, not diagnosis                        |
-| VI-05 | Equipment identification           | 8     | planned |                | Only when visible                                  |
-| VI-06 | Image quality check                | 8     | planned |                |                                                    |
-| VI-07 | Additional photo request           | 8     | planned |                |                                                    |
-| VI-08 | Observation summary                | 8     | planned |                |                                                    |
-| VI-09 | Evidence management                | 8     | planned |                |                                                    |
-| VI-10 | Contractor review                  | 8     | planned |                |                                                    |
+| ID    | Requirement                        | Phase | Status  | Test reference                                                            | Notes                                                                                                                   |
+| ----- | ---------------------------------- | ----- | ------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| VI-01 | Customer photo upload              | 8     | partial | `apps/api/test/evidence.test.ts`, `apps/web/test/quotes.test.tsx`         | By staff, and by the customer through a link. Photos sent as picture messages (MMS, WhatsApp) are not taken in          |
+| VI-02 | Video upload                       | 8     | done    | `apps/api/test/evidence.test.ts`, `packages/shared/test/evidence.test.ts` | Stored and reviewable; no automated video analysis                                                                      |
+| VI-03 | Image understanding                | 8     | partial | `apps/api/test/evidence.test.ts`                                          | Flow, storage and limits tested with a stand-in. No real model has read a photo                                         |
+| VI-04 | Possible visible damage indicators | 8     | partial | `apps/api/test/evidence.test.ts`, `packages/shared/test/evidence.test.ts` | Observations with "possible" or "likely" only. A diagnosis, cause or price makes a reading invalid. Stand-in model only |
+| VI-05 | Equipment identification           | 8     | partial | `apps/api/test/evidence.test.ts`                                          | Type, brand and model when readable. Stand-in model only                                                                |
+| VI-06 | Image quality check                | 8     | done    | `packages/shared/test/evidence.test.ts`, `apps/api/test/evidence.test.ts` | Size is read from the file; a photo under 480 px is flagged. The model's quality reading can flag one too               |
+| VI-07 | Additional photo request           | 8     | done    | `apps/api/test/evidence.test.ts`, `apps/web/test/quotes.test.tsx`         | A link for up to ten files, texted when the send rules allow and always shown to staff                                  |
+| VI-08 | Observation summary                | 8     | partial | `apps/api/test/evidence.test.ts`, `apps/web/test/quotes.test.tsx`         | Shown per photo, marked unconfirmed until reviewed. Stand-in model only                                                 |
+| VI-09 | Evidence management                | 8     | done    | `apps/api/test/evidence.test.ts`, `packages/core/test/storage.test.ts`    | Short-lived links, removal, a keeping period per business. S3 storage not run against a real bucket                     |
+| VI-10 | Contractor review                  | 8     | done    | `apps/api/test/evidence.test.ts`, `apps/web/test/quotes.test.tsx`         | A person confirms or corrects a reading; the correction replaces it                                                     |
 
 ## PE: pricing and estimation
 
-| ID    | Requirement                    | Phase | Status  | Test reference | Notes               |
-| ----- | ------------------------------ | ----- | ------- | -------------- | ------------------- |
-| PE-01 | Service pricebook              | 8     | planned |                | Structure in 3      |
-| PE-02 | Business pricing rules         | 8     | planned |                |                     |
-| PE-03 | Location-based pricing         | 8     | planned |                |                     |
-| PE-04 | Labor cost rules               | 8     | planned |                |                     |
-| PE-05 | Material cost rules            | 8     | planned |                |                     |
-| PE-06 | Job complexity rules           | 8     | planned |                |                     |
-| PE-07 | Minimum service charges        | 8     | planned |                |                     |
-| PE-08 | Deterministic price range      | 8     | planned |                |                     |
-| PE-09 | Budget qualification           | 8     | planned |                |                     |
-| PE-10 | Quote generation               | 8     | planned |                |                     |
-| PE-11 | Quote approval                 | 8     | planned |                |                     |
-| PE-12 | Quote history                  | 8     | planned |                |                     |
-| PE-13 | Quote follow-up                | 8     | planned |                | Campaign form in 11 |
-| PE-14 | Quote acceptance and rejection | 8     | planned |                |                     |
+| ID    | Requirement                    | Phase | Status  | Test reference                                                          | Notes                                                                                               |
+| ----- | ------------------------------ | ----- | ------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| PE-01 | Service pricebook              | 8     | done    | `apps/api/test/setup.test.ts`, `apps/api/test/pricing.test.ts`          | Prices from Phase 3 feed estimates                                                                  |
+| PE-02 | Business pricing rules         | 8     | done    | `apps/api/test/pricing.test.ts`, `apps/web/test/quotes.test.tsx`        | Numbered versions; every saved version is kept                                                      |
+| PE-03 | Location-based pricing         | 8     | done    | `packages/shared/test/pricing.test.ts`, `apps/api/test/pricing.test.ts` | Zones by the start of the postal code, taken from the lead                                          |
+| PE-04 | Labor cost rules               | 8     | done    | `packages/shared/test/pricing.test.ts`                                  | One hourly rate per business                                                                        |
+| PE-05 | Material cost rules            | 8     | partial | `packages/shared/test/pricing.test.ts`                                  | A materials amount typed per estimate. No materials list or markup rule                             |
+| PE-06 | Job complexity rules           | 8     | done    | `packages/shared/test/pricing.test.ts`                                  | Three levels, each a percentage of the standard price                                               |
+| PE-07 | Minimum service charges        | 8     | done    | `packages/shared/test/pricing.test.ts`                                  |                                                                                                     |
+| PE-08 | Deterministic price range      | 8     | done    | `packages/shared/test/pricing.test.ts`, `apps/api/test/pricing.test.ts` | Whole-cent arithmetic; an estimate keeps its rule version                                           |
+| PE-09 | Budget qualification           | 8     | partial | `apps/api/test/conversations.test.ts`                                   | The customer's words about budget are kept on the job brief. They are not compared with an estimate |
+| PE-10 | Quote generation               | 8     | done    | `apps/api/test/pricing.test.ts`, `apps/web/test/quotes.test.tsx`        | From a lead, optionally from an estimate. No PDF                                                    |
+| PE-11 | Quote approval                 | 8     | done    | `apps/api/test/pricing.test.ts`, `apps/web/test/quotes.test.tsx`        | Above the business's limit a quote cannot be sent until approved                                    |
+| PE-12 | Quote history                  | 8     | done    | `apps/api/test/pricing.test.ts`, `packages/db/test/pricing-rls.test.ts` | Every version kept; the database refuses changes to one                                             |
+| PE-13 | Quote follow-up                | 8     | partial | `apps/api/test/pricing.test.ts`                                         | One reminder text after the chosen number of days. Campaign form in 11                              |
+| PE-14 | Quote acceptance and rejection | 8     | done    | `apps/api/test/pricing.test.ts`, `apps/web/test/quotes.test.tsx`        | On the customer's page, once; accepting wins the lead                                               |
 
 ## BK: routing, booking and scheduling
 
@@ -180,12 +180,12 @@ test reference exists and passes. Updated at the end of every phase.
 | DB-05 | Lead management         | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | List with filters, search and paging; detail; status; assignment; notes                    |
 | DB-06 | Customer management     | 4     | partial | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | Customer shown on the lead with duplicate review. No separate customer list or editing yet |
 | DB-07 | Job management          | 7     | partial | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | A visit and its outcome. No separate job record with parts, time or invoices               |
-| DB-08 | Quote management        | 8     | planned |                                                                                                      |                                                                                            |
+| DB-08 | Quote management        | 8     | done    | `apps/web/test/quotes.test.tsx`, `apps/api/test/pricing.test.ts`                                     | List by status, builder, versions, approval and sending                                    |
 | DB-09 | Appointment management  | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | Week list, not a grid. Technicians see their own visits                                    |
-| DB-10 | Photo inspection viewer | 8     | planned |                                                                                                      |                                                                                            |
+| DB-10 | Photo inspection viewer | 8     | done    | `apps/web/test/quotes.test.tsx`, `apps/api/test/evidence.test.ts`                                    | On the lead and on a technician's visit                                                    |
 | DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx`                                     | Team page from Phase 2 plus skills                                                         |
 | DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                            |
-| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        | Add, list and remove prices; engine and editing in place in 8                              |
+| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`, `apps/web/test/quotes.test.tsx`       | Prices and pricing rules. A price still cannot be changed in place on screen               |
 | DB-14 | AI settings             | 6     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`, `apps/api/test/conversations.test.ts` | Includes the on/off switch and the reminder delay                                          |
 | DB-15 | Notification settings   | 3     | partial | `apps/api/test/setup.test.ts`                                                                        | Preferences stored; sending in later phases                                                |
 | DB-16 | Business settings       | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                            |

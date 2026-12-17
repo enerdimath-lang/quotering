@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allowedOrigins, ConfigError, loadConfig, createSender, publicApiUrl } from '../src/index';
 
 const valid = { DATABASE_URL: 'postgres://app:s3cret-value@localhost:5432/quotering' };
+const SIGNING_KEY = Buffer.alloc(32, 3).toString('base64');
 
 describe('loadConfig', () => {
   it('applies defaults', () => {
@@ -44,6 +45,7 @@ describe('loadConfig', () => {
         NODE_ENV: 'production',
         WEB_ORIGIN: 'https://app.example.com',
         SMTP_URL: 'smtps://u:p@smtp.example.com',
+        FILE_URL_SIGNING_KEY: SIGNING_KEY,
       }).WEB_ORIGIN,
     ).toBe('https://app.example.com');
   });
@@ -52,6 +54,25 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...valid, NODE_ENV: 'production', WEB_ORIGIN: 'https://app.example.com' }),
     ).toThrow(/SMTP_URL is required/);
+  });
+
+  it('requires a key for file links in production, of the right length', () => {
+    const production = {
+      ...valid,
+      NODE_ENV: 'production',
+      WEB_ORIGIN: 'https://app.example.com',
+      SMTP_URL: 'smtps://u:p@smtp.example.com',
+    };
+    expect(() => loadConfig(production)).toThrow(/FILE_URL_SIGNING_KEY is required/);
+    expect(() =>
+      loadConfig({ ...production, FILE_URL_SIGNING_KEY: Buffer.alloc(16).toString('base64') }),
+    ).toThrow(/FILE_URL_SIGNING_KEY/);
+    expect(loadConfig({ ...production, FILE_URL_SIGNING_KEY: SIGNING_KEY }).FILE_STORAGE).toBe(
+      'local',
+    );
+    expect(() => loadConfig({ ...valid, FILE_STORAGE: 's3' })).toThrow(
+      /S3_ENDPOINT is required[\s\S]*S3_BUCKET is required/,
+    );
   });
 
   it('sends no real messages unless a provider is fully configured', () => {
@@ -87,6 +108,7 @@ describe('loadConfig', () => {
         NODE_ENV: 'production',
         WEB_ORIGIN: 'https://app.example.com',
         SMTP_URL: 'smtps://u:p@smtp.example.com',
+        FILE_URL_SIGNING_KEY: SIGNING_KEY,
         PUBLIC_API_URL: 'http://api.example.com',
       }),
     ).toThrow(/PUBLIC_API_URL must use https/);

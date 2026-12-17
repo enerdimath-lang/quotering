@@ -63,7 +63,12 @@ export function tenantOrPlatformPolicy() {
  * Tables the application may insert into and read but never change or delete. Enforced with
  * grants, so even a bug in application code cannot rewrite history.
  */
-export const APPEND_ONLY_TABLES = ['audit_events'] as const;
+export const APPEND_ONLY_TABLES = [
+  'audit_events',
+  'pricing_rule_versions',
+  'estimates',
+  'quote_versions',
+] as const;
 
 export interface RlsGuardResult {
   tables: string[];

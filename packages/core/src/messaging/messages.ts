@@ -139,6 +139,8 @@ export async function sendGate(
     input.purpose === 'marketing'
       ? 'marketing'
       : input.purpose === 'appointment_reminder' ||
+          input.purpose === 'quote' ||
+          input.purpose === 'evidence_request' ||
           (input.purpose === 'missed_call_reply' && country.missedCallReplyNeedsConsent)
         ? 'contact'
         : null;

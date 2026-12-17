@@ -32,6 +32,7 @@ import { apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
 import { can, ME_KEY, NoAccess } from '../../lib/session';
 import { blankToNull, useTenantApi } from '../../lib/tenantApi';
+import { EvidenceSettingsCard } from '../leads/EvidenceSection';
 
 function timeZones(): string[] {
   try {
@@ -357,6 +358,7 @@ export function BusinessSettingsPage() {
           )}
         </div>
       </Card>
+      <EvidenceSettingsCard />
     </div>
   );
 }
