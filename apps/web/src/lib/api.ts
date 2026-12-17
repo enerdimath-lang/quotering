@@ -84,3 +84,61 @@ export async function apiRequest<T extends z.ZodType>(
   }
   return result.data;
 }
+
+/**
+ * Sends one file as the body of a POST. The server decides what the file really is from its
+ * bytes; the type sent here only has to be one it accepts.
+ */
+export async function apiUpload<T extends z.ZodType>(
+  path: string,
+  file: File,
+  options: { schema: T; headers?: Record<string, string> },
+): Promise<z.infer<T>> {
+  if (!path.startsWith('/')) {
+    throw new Error('API paths must be relative to the application origin');
+  }
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers: {
+        ...options.headers,
+        accept: 'application/json',
+        'content-type': file.type || 'application/octet-stream',
+        'x-file-name': encodeURIComponent(file.name.slice(0, 200)),
+        'x-quotering-csrf': '1',
+      },
+      credentials: 'same-origin',
+      body: file,
+    });
+  } catch {
+    throw new ApiError('network_error', 'Could not reach the server. Check your connection.', 0);
+  }
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    const parsed = apiErrorSchema.safeParse(payload);
+    if (parsed.success) {
+      const { code, message, details, requestId } = parsed.data.error;
+      throw new ApiError(code, message, response.status, details ?? [], requestId);
+    }
+    throw new ApiError(
+      'internal_error',
+      response.status === 415 || response.status === 413
+        ? 'This kind of file is not accepted. Send a JPEG, PNG or WebP photo, or an MP4 or MOV video.'
+        : 'Something went wrong',
+      response.status,
+    );
+  }
+  const result = options.schema.safeParse(payload);
+  if (!result.success) {
+    throw new ApiError('internal_error', 'The server sent an unexpected response', response.status);
+  }
+  return result.data;
+}
+
+/** A key that stays the same for one attempt, so a double click does the thing once. */
+export function newRequestKey(prefix: string): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return `${prefix}_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}

@@ -80,6 +80,11 @@ export const TIMELINE_EVENT_TYPES = [
   'appointment_cancelled',
   'appointment_completed',
   'appointment_no_show',
+  'evidence_requested',
+  'evidence_added',
+  'quote_sent',
+  'quote_accepted',
+  'quote_rejected',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 

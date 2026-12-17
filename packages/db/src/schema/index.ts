@@ -9,3 +9,5 @@ export * from './leads';
 export * from './telephony';
 export * from './ai';
 export * from './scheduling';
+export * from './pricing';
+export * from './evidence';

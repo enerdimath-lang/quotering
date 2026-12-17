@@ -1,5 +1,14 @@
 import {
   aiTurnJob,
+  analyseEvidence,
+  evidenceAnalyseJob,
+  evidencePurgeJob,
+  purgeExpiredEvidence,
+  quoteFollowUpJob,
+  runQuoteFollowUp,
+  type EvidenceDeps,
+  type FileStorage,
+  type QuoteDeps,
   calendarReconcileJob,
   calendarSyncJob,
   reconcileCalendar,
@@ -36,6 +45,10 @@ export interface WorkerDependencies {
   ai: AiProvider;
   calendar: CalendarProvider | null;
   credentialsKey: Buffer | null;
+  storage: FileStorage;
+  fileKey: Buffer;
+  webOrigin: string;
+  apiUrl: string;
 }
 
 /** Registers every job handler. Each later phase adds its handlers here. */
@@ -48,10 +61,16 @@ export async function registerHandlers({
   ai,
   calendar,
   credentialsKey,
+  storage,
+  fileKey,
+  webOrigin,
+  apiUrl,
 }: WorkerDependencies): Promise<void> {
   const messaging: MessagingDeps = { db, jobs, sender, whatsappEnabled };
   const assistant: AiDeps = { ...messaging, ai };
   const scheduling: SchedulingDeps = { ...messaging, calendar, credentialsKey };
+  const quoting: QuoteDeps = { ...messaging, webOrigin };
+  const evidence: EvidenceDeps = { ...messaging, storage, fileKey, ai, webOrigin, apiUrl };
 
   await jobs.work(systemPingJob, async (data) => {
     const lagMs = Date.now() - new Date(data.sentAt).getTime();
@@ -102,6 +121,23 @@ export async function registerHandlers({
     logger.info({ appointmentId: data.appointmentId, outcome }, 'Appointment reminder handled');
   });
 
+  await jobs.work(quoteFollowUpJob, async (data) => {
+    const outcome = await runQuoteFollowUp(quoting, data);
+    logger.info({ quoteId: data.quoteId, outcome }, 'Quote reminder handled');
+  });
+
+  await jobs.work(evidenceAnalyseJob, async (data, context) => {
+    const outcome = await analyseEvidence(evidence, data, {
+      lastAttempt: context.attempt >= (evidenceAnalyseJob.retryLimit ?? 0),
+    });
+    logger.info({ evidenceId: data.evidenceId, outcome }, 'Photo reading finished');
+  });
+
+  await jobs.work(evidencePurgeJob, async () => {
+    const removed = await purgeExpiredEvidence(evidence);
+    if (removed > 0) logger.info({ removed }, 'Files past their keeping period were removed');
+  });
+
   await jobs.work(followUpJob, async (data) => {
     const outcome = await runFollowUp(assistant, data);
     logger.info({ conversationId: data.conversationId, outcome }, 'Follow-up handled');
@@ -112,4 +148,5 @@ export async function registerHandlers({
 export async function registerSchedules(jobs: JobQueue): Promise<void> {
   await jobs.schedule(identityPurgeJob, '17 * * * *', {});
   await jobs.schedule(calendarReconcileJob, '*/10 * * * *', {});
+  await jobs.schedule(evidencePurgeJob, '41 3 * * *', {});
 }

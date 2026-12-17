@@ -83,6 +83,7 @@ export const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
     'appointments:read_assigned',
     'appointments:write',
     'quotes:read',
+    'quotes:write',
     'evidence:read',
   ]),
   // Technicians see what they are assigned. They do not see pricing settings, the lead list or reports.

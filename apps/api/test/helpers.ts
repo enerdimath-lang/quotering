@@ -5,7 +5,12 @@ import {
   loadConfig,
   MemoryMailer,
   aiTurnJob,
+  analyseEvidence,
   calendarSyncJob,
+  evidenceAnalyseJob,
+  MemoryStorage,
+  quoteFollowUpJob,
+  runQuoteFollowUp,
   MockCalendar,
   reminderJob,
   sendReminder,
@@ -37,6 +42,8 @@ export interface TestApp {
   config: AppConfig;
   /** Records every text message the app tried to send. Reaches nobody. */
   sender: MockSender;
+  /** Holds uploaded files in memory. */
+  storage: MemoryStorage;
   /** Stands in for Google Calendar. */
   calendar: MockCalendar;
   /** The rule-based assistant. Tests can queue exact outputs on it. */
@@ -110,6 +117,17 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     credentialsKey: Buffer.alloc(32, 7),
   };
   const assistant = { ...messaging, ai };
+  const storage = new MemoryStorage();
+  const quoting = { ...messaging, webOrigin: config.WEB_ORIGIN };
+  const evidence = {
+    ...messaging,
+    storage,
+    // Links are signed by the app, which draws its own key. The job runner only reads files.
+    fileKey: Buffer.alloc(32, 9),
+    ai,
+    webOrigin: config.WEB_ORIGIN,
+    apiUrl: 'https://api.quotering.test',
+  };
   const runJobs = async (limit = Number.POSITIVE_INFINITY) => {
     const outcomes: string[] = [];
     while (outcomes.length < limit) {
@@ -128,6 +146,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         outcomes.push(await syncAppointment(scheduling, calendarSyncJob.schema.parse(next.data)));
       } else if (next.name === reminderJob.name) {
         outcomes.push(await sendReminder(scheduling, reminderJob.schema.parse(next.data)));
+      } else if (next.name === quoteFollowUpJob.name) {
+        outcomes.push(await runQuoteFollowUp(quoting, quoteFollowUpJob.schema.parse(next.data)));
+      } else if (next.name === evidenceAnalyseJob.name) {
+        outcomes.push(await analyseEvidence(evidence, evidenceAnalyseJob.schema.parse(next.data)));
       } else if (next.name === followUpJob.name) {
         outcomes.push(await runFollowUp(assistant, followUpJob.schema.parse(next.data)));
       }
@@ -137,6 +159,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const app = await buildApp({
     sender,
     calendar,
+    storage,
+    ai,
     enqueuer,
     config,
     logger,
@@ -157,6 +181,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     sender,
     ai,
     calendar,
+    storage,
     pendingJobs,
     runJobs,
     close: async () => {

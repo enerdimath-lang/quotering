@@ -26,6 +26,7 @@ import type {
   NotificationSettings,
   PriceKind,
   RecoverySettings,
+  EvidenceSettings,
   SchedulingSettings,
   ServiceAreaKind,
 } from '@quotering/shared';
@@ -81,6 +82,11 @@ export const businessProfiles = pgTable(
     /** Booking rules. Validated by `schedulingSettingsSchema` on every read and write. */
     schedulingSettings: jsonb('scheduling_settings')
       .$type<Partial<SchedulingSettings>>()
+      .notNull()
+      .default({}),
+    /** How long photos and videos are kept. Validated by `evidenceSettingsSchema`. */
+    evidenceSettings: jsonb('evidence_settings')
+      .$type<Partial<EvidenceSettings>>()
       .notNull()
       .default({}),
     createdAt: createdAt(),

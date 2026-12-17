@@ -12,7 +12,14 @@ import {
   type JobQueue,
   type Logger,
   type Mailer,
+  createAiProvider,
   createCalendar,
+  createFileStorage,
+  publicApiUrl,
+  type AiProvider,
+  type EvidenceDeps,
+  type FileStorage,
+  type QuoteDeps,
   parseCredentialsKey,
   type CalendarProvider,
   type SchedulingDeps,
@@ -39,6 +46,8 @@ import { platformRoutes } from './routes/platform';
 import { leadRoutes } from './routes/leads';
 import { chatRoutes, conversationRoutes } from './routes/conversations';
 import { publicRoutes } from './routes/public';
+import { evidencePublicRoutes, evidenceRoutes, fileRoutes } from './routes/evidence';
+import { pricingRoutes, quotePublicRoutes } from './routes/pricing';
 import { calendarCallbackRoutes, schedulingRoutes } from './routes/scheduling';
 import { setupRoutes } from './routes/setup';
 import { telephonyRoutes } from './routes/telephony';
@@ -56,6 +65,10 @@ export interface AppDependencies {
   sender?: ChannelSender;
   /** The external calendar service. Defaults to what the configuration provides. */
   calendar?: CalendarProvider | null;
+  /** Where uploaded files are kept. Defaults to what the configuration asks for. */
+  storage?: FileStorage;
+  /** Looks at photos. Defaults to what the configuration asks for. */
+  ai?: AiProvider;
   /** Replaceable in tests, to see which jobs were enqueued. */
   enqueuer?: Pick<JobQueue, 'enqueue'>;
   /** Overridable clock for tests. */
@@ -68,6 +81,8 @@ declare module 'fastify' {
     identity: IdentityDeps;
     messaging: MessagingDeps;
     scheduling: SchedulingDeps;
+    pricing: QuoteDeps;
+    evidence: EvidenceDeps;
   }
 }
 
@@ -128,6 +143,17 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
         : null),
   });
 
+  app.decorate('pricing', { ...app.messaging, webOrigin: config.WEB_ORIGIN });
+  const files = createFileStorage(config);
+  app.decorate('evidence', {
+    ...app.messaging,
+    storage: deps.storage ?? files.storage,
+    fileKey: files.fileKey,
+    ai: deps.ai ?? createAiProvider(config),
+    webOrigin: config.WEB_ORIGIN,
+    apiUrl: publicApiUrl(config),
+  });
+
   registerErrorHandling(app);
 
   await app.register(helmet, {
@@ -140,7 +166,14 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     origin: allowedOrigins(config),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['content-type', 'x-quotering-csrf', 'idempotency-key', 'x-chat-token'],
+    allowedHeaders: [
+      'content-type',
+      'x-quotering-csrf',
+      'idempotency-key',
+      'x-chat-token',
+      'x-link-token',
+      'x-file-name',
+    ],
     maxAge: 600,
   });
 
@@ -163,10 +196,15 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(telephonyRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(schedulingRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(calendarCallbackRoutes, { prefix: '/api/v1/integrations' });
+  await app.register(pricingRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(evidenceRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(fileRoutes, { prefix: '/api/v1/files' });
   await app.register(conversationRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(twilioWebhookRoutes);
   await app.register(publicRoutes, { prefix: '/api/v1/public' });
   await app.register(chatRoutes, { prefix: '/api/v1/public' });
+  await app.register(quotePublicRoutes, { prefix: '/api/v1/public' });
+  await app.register(evidencePublicRoutes, { prefix: '/api/v1/public' });
   await app.register(platformRoutes, { prefix: '/api/v1/platform' });
 
   return app;

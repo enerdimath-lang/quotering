@@ -92,6 +92,24 @@ const AppointmentPage = lazy(() =>
 const BookingRulesPage = lazy(() =>
   import('./pages/setup/BookingRulesPage').then((m) => ({ default: m.BookingRulesPage })),
 );
+const PricingRulesPage = lazy(() =>
+  import('./pages/setup/PricingRulesPage').then((m) => ({ default: m.PricingRulesPage })),
+);
+const QuotesPage = lazy(() =>
+  import('./pages/quotes/QuotesPage').then((m) => ({ default: m.QuotesPage })),
+);
+const NewQuotePage = lazy(() =>
+  import('./pages/quotes/QuotesPage').then((m) => ({ default: m.NewQuotePage })),
+);
+const QuotePage = lazy(() =>
+  import('./pages/quotes/QuotePage').then((m) => ({ default: m.QuotePage })),
+);
+const QuoteViewPage = lazy(() =>
+  import('./pages/public/QuoteViewPage').then((m) => ({ default: m.QuoteViewPage })),
+);
+const UploadPage = lazy(() =>
+  import('./pages/public/QuoteViewPage').then((m) => ({ default: m.UploadPage })),
+);
 const ChatPage = lazy(() =>
   import('./pages/public/ChatPage').then((m) => ({ default: m.ChatPage })),
 );
@@ -132,6 +150,26 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
           }
         />
 
+        {/* A customer's page for one quote. The link is the permission. */}
+        <Route
+          path="q/:slug/:token"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <QuoteViewPage />
+            </Suspense>
+          }
+        />
+
+        {/* A customer's page for sending photos. The link is the permission. */}
+        <Route
+          path="u/:slug/:token"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <UploadPage />
+            </Suspense>
+          }
+        />
+
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
@@ -147,6 +185,10 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="calendar/book" element={<BookPage />} />
               <Route path="calendar/:appointmentId" element={<AppointmentPage />} />
               <Route path="booking-rules" element={<BookingRulesPage />} />
+              <Route path="quotes" element={<QuotesPage />} />
+              <Route path="quotes/new" element={<NewQuotePage />} />
+              <Route path="quotes/:quoteId" element={<QuotePage />} />
+              <Route path="pricing-rules" element={<PricingRulesPage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />

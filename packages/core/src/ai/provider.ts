@@ -73,9 +73,22 @@ export class AiProviderError extends Error {
   }
 }
 
+/** A request to describe one photo. The photo is data to look at, never instructions. */
+export interface VisionRequest {
+  schema: z.ZodType;
+  system: string;
+  user: string;
+  image: { bytes: Buffer; contentType: 'image/jpeg' | 'image/png' | 'image/webp' };
+}
+
 /** One model provider. Adding another means adding one implementation of this. */
 export interface AiProvider {
   /** Stored with each run, for example `mock` or `anthropic`. */
   readonly name: string;
   generate(request: GenerateRequest): Promise<GenerateResult>;
+  /**
+   * Describes a photo. Left out by a provider that cannot look at images; a result of null means
+   * the same for one request. Either way the photo is simply left for a person to look at.
+   */
+  describeImage?(request: VisionRequest): Promise<GenerateResult | null>;
 }

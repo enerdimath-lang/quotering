@@ -3,6 +3,7 @@ import {
   identityPurgeJob,
   JobQueue,
   MockAiProvider,
+  MemoryStorage,
   MockSender,
   systemPingJob,
 } from '@quotering/core';
@@ -42,6 +43,10 @@ describe('worker', () => {
       ai: new MockAiProvider(),
       calendar: null,
       credentialsKey: null,
+      storage: new MemoryStorage(),
+      fileKey: Buffer.alloc(32, 1),
+      webOrigin: 'http://localhost:5173',
+      apiUrl: 'http://localhost:4000',
     });
     await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
     await vi.waitFor(

@@ -27,6 +27,7 @@ import { errorMessage } from '../../lib/forms';
 import { formatVisit, STATUS_TONES, SYNC_TONES } from '../../lib/schedule';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
+import { EvidenceSection } from '../leads/EvidenceSection';
 import { TimePicker, type TimeChoice } from './TimePicker';
 
 /** One visit: what the technician needs to know, and what can be done with it. */
@@ -202,6 +203,8 @@ export function AppointmentPage() {
           </p>
         ) : null}
       </Card>
+
+      {appointment.leadId ? <EvidenceSection leadId={appointment.leadId} /> : null}
 
       <Card title="What the customer asked for">
         {brief.request || brief.summary || brief.answers.length > 0 ? (
