@@ -49,6 +49,9 @@ export function buildNavigation(
     if (roleHasPermission(membership.role, 'quotes:read')) {
       items.push({ to: `${base}/quotes`, label: 'Quotes' });
     }
+    if (roleHasPermission(membership.role, 'reports:read')) {
+      items.push({ to: `${base}/reports`, label: 'Reports' });
+    }
     if (roleHasPermission(membership.role, 'calls:read')) {
       items.push({ to: `${base}/calls`, label: 'Calls' });
     }

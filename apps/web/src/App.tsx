@@ -104,6 +104,9 @@ const NewQuotePage = lazy(() =>
 const QuotePage = lazy(() =>
   import('./pages/quotes/QuotePage').then((m) => ({ default: m.QuotePage })),
 );
+const ReportsPage = lazy(() =>
+  import('./pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+);
 const QuoteViewPage = lazy(() =>
   import('./pages/public/QuoteViewPage').then((m) => ({ default: m.QuoteViewPage })),
 );
@@ -189,6 +192,7 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="quotes/new" element={<NewQuotePage />} />
               <Route path="quotes/:quoteId" element={<QuotePage />} />
               <Route path="pricing-rules" element={<PricingRulesPage />} />
+              <Route path="reports" element={<ReportsPage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />

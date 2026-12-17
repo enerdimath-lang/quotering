@@ -171,44 +171,44 @@ test reference exists and passes. Updated at the end of every phase.
 
 ## DB: contractor dashboard and business management
 
-| ID    | Requirement             | Phase | Status  | Test reference                                                                                       | Notes                                                                                      |
-| ----- | ----------------------- | ----- | ------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| DB-01 | Dashboard overview      | 9     | planned |                                                                                                      |                                                                                            |
-| DB-02 | Recovered leads         | 9     | planned |                                                                                                      |                                                                                            |
-| DB-03 | Missed calls            | 5     | done    | `apps/web/test/telephony.test.tsx`                                                                   | Calls page with outcome filter and the fate of each reply                                  |
-| DB-04 | Live inbox              | 6     | done    | `apps/web/test/inbox.test.tsx`                                                                       | List refreshes every 15 seconds, an open conversation every 5. No push channel             |
-| DB-05 | Lead management         | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | List with filters, search and paging; detail; status; assignment; notes                    |
-| DB-06 | Customer management     | 4     | partial | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | Customer shown on the lead with duplicate review. No separate customer list or editing yet |
-| DB-07 | Job management          | 7     | partial | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | A visit and its outcome. No separate job record with parts, time or invoices               |
-| DB-08 | Quote management        | 8     | done    | `apps/web/test/quotes.test.tsx`, `apps/api/test/pricing.test.ts`                                     | List by status, builder, versions, approval and sending                                    |
-| DB-09 | Appointment management  | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | Week list, not a grid. Technicians see their own visits                                    |
-| DB-10 | Photo inspection viewer | 8     | done    | `apps/web/test/quotes.test.tsx`, `apps/api/test/evidence.test.ts`                                    | On the lead and on a technician's visit                                                    |
-| DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx`                                     | Team page from Phase 2 plus skills                                                         |
-| DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                            |
-| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`, `apps/web/test/quotes.test.tsx`       | Prices and pricing rules. A price still cannot be changed in place on screen               |
-| DB-14 | AI settings             | 6     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`, `apps/api/test/conversations.test.ts` | Includes the on/off switch and the reminder delay                                          |
-| DB-15 | Notification settings   | 3     | partial | `apps/api/test/setup.test.ts`                                                                        | Preferences stored; sending in later phases                                                |
-| DB-16 | Business settings       | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                            |
-| DB-17 | Location management     | 3     | done    | `apps/api/test/setup.test.ts`                                                                        | Add and remove on screen; edit through the API                                             |
+| ID    | Requirement             | Phase | Status  | Test reference                                                                                       | Notes                                                                                              |
+| ----- | ----------------------- | ----- | ------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| DB-01 | Dashboard overview      | 9     | done    | `apps/web/test/reports.test.tsx`, `apps/api/test/reports.test.ts`                                    | Reports page for a chosen period; empty state when nothing was recorded                            |
+| DB-02 | Recovered leads         | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`                            | Missed calls recovered: the caller wrote back or was answered within 7 days, or a visit was booked |
+| DB-03 | Missed calls            | 5     | done    | `apps/web/test/telephony.test.tsx`                                                                   | Calls page with outcome filter and the fate of each reply                                          |
+| DB-04 | Live inbox              | 6     | done    | `apps/web/test/inbox.test.tsx`                                                                       | List refreshes every 15 seconds, an open conversation every 5. No push channel                     |
+| DB-05 | Lead management         | 4     | done    | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | List with filters, search and paging; detail; status; assignment; notes                            |
+| DB-06 | Customer management     | 4     | partial | `apps/api/test/leads.test.ts`, `apps/web/test/leads.test.tsx`                                        | Customer shown on the lead with duplicate review. No separate customer list or editing yet         |
+| DB-07 | Job management          | 7     | partial | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | A visit and its outcome. No separate job record with parts, time or invoices                       |
+| DB-08 | Quote management        | 8     | done    | `apps/web/test/quotes.test.tsx`, `apps/api/test/pricing.test.ts`                                     | List by status, builder, versions, approval and sending                                            |
+| DB-09 | Appointment management  | 7     | done    | `apps/api/test/scheduling.test.ts`, `apps/web/test/schedule.test.tsx`                                | Week list, not a grid. Technicians see their own visits                                            |
+| DB-10 | Photo inspection viewer | 8     | done    | `apps/web/test/quotes.test.tsx`, `apps/api/test/evidence.test.ts`                                    | On the lead and on a technician's visit                                                            |
+| DB-11 | Team management         | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/identity.test.tsx`                                     | Team page from Phase 2 plus skills                                                                 |
+| DB-12 | Service management      | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                                    |
+| DB-13 | Pricing management      | 8     | partial | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`, `apps/web/test/quotes.test.tsx`       | Prices and pricing rules. A price still cannot be changed in place on screen                       |
+| DB-14 | AI settings             | 6     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`, `apps/api/test/conversations.test.ts` | Includes the on/off switch and the reminder delay                                                  |
+| DB-15 | Notification settings   | 3     | partial | `apps/api/test/setup.test.ts`                                                                        | Preferences stored; sending in later phases                                                        |
+| DB-16 | Business settings       | 3     | done    | `apps/api/test/setup.test.ts`, `apps/web/test/setup.test.tsx`                                        |                                                                                                    |
+| DB-17 | Location management     | 3     | done    | `apps/api/test/setup.test.ts`                                                                        | Add and remove on screen; edit through the API                                                     |
 
 ## AN: analytics and revenue intelligence
 
-| ID    | Requirement                | Phase | Status  | Test reference | Notes                                  |
-| ----- | -------------------------- | ----- | ------- | -------------- | -------------------------------------- |
-| AN-01 | Missed-call recovery rate  | 9     | planned |                |                                        |
-| AN-02 | First response time        | 9     | planned |                |                                        |
-| AN-03 | Lead qualification rate    | 9     | planned |                |                                        |
-| AN-04 | Booking conversion rate    | 9     | planned |                |                                        |
-| AN-05 | Quote conversion rate      | 9     | planned |                |                                        |
-| AN-06 | Verified recovered revenue | 9     | planned |                | Only from verified payment or CRM data |
-| AN-07 | Estimated pipeline value   | 9     | planned |                | Never summed with other values         |
-| AN-08 | Lost-lead analysis         | 9     | planned |                |                                        |
-| AN-09 | Campaign performance       | 11    | planned |                |                                        |
-| AN-10 | Cost per booked job        | 11    | planned |                | Only when cost data exists             |
-| AN-11 | Technician performance     | 9     | planned |                |                                        |
-| AN-12 | AI performance             | 9     | planned |                |                                        |
-| AN-13 | Revenue reports            | 9     | planned |                |                                        |
-| AN-14 | CSV/PDF export             | 9     | planned |                |                                        |
+| ID    | Requirement                | Phase | Status  | Test reference                                                             | Notes                                                                                           |
+| ----- | -------------------------- | ----- | ------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| AN-01 | Missed-call recovery rate  | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | Defined in docs/METRICS.md                                                                      |
+| AN-02 | First response time        | 9     | done    | `packages/shared/test/analytics.test.ts`                                   | Median and 90th percentile to the first message out. Calls do not count as a reply              |
+| AN-03 | Lead qualification rate    | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | From the current status of leads that arrived in the period                                     |
+| AN-04 | Booking conversion rate    | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | Leads with a visit that was held or is scheduled                                                |
+| AN-05 | Quote conversion rate      | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | Accepted of quotes sent in the period                                                           |
+| AN-06 | Verified recovered revenue | 9     | partial | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | Shown as not known: no payment provider reports yet (Phase 11). Never estimated                 |
+| AN-07 | Estimated pipeline value   | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | Quotes waiting for an answer. Never summed with other values; the API contract refuses a total  |
+| AN-08 | Lost-lead analysis         | 9     | done    | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | By the reason staff typed, case-insensitive                                                     |
+| AN-09 | Campaign performance       | 11    | planned |                                                                            |                                                                                                 |
+| AN-10 | Cost per booked job        | 11    | planned |                                                                            | Only when cost data exists                                                                      |
+| AN-11 | Technician performance     | 9     | partial | `packages/shared/test/analytics.test.ts`, `apps/web/test/reports.test.tsx` | Completed, no-shows and cancellations per technician. No time on site or revenue per technician |
+| AN-12 | AI performance             | 9     | partial | `packages/shared/test/analytics.test.ts`                                   | What the assistant did. Accuracy of its readings is not measured                                |
+| AN-13 | Revenue reports            | 9     | partial | `packages/shared/test/analytics.test.ts`, `apps/api/test/reports.test.ts`  | Four separate money figures. No figures by month or by service                                  |
+| AN-14 | CSV/PDF export             | 9     | done    | `apps/api/test/reports.test.ts`, `packages/core/test/pdf.test.ts`          | Permission, audit entry and formula-injection protection. PDF is a one-page text summary        |
 
 ## AD: admin, security and platform management
 
