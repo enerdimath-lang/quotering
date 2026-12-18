@@ -52,6 +52,9 @@ export function buildNavigation(
     if (roleHasPermission(membership.role, 'reports:read')) {
       items.push({ to: `${base}/reports`, label: 'Reports' });
     }
+    if (roleHasPermission(membership.role, 'reports:read')) {
+      items.push({ to: `${base}/campaigns`, label: 'Campaigns' });
+    }
     if (roleHasPermission(membership.role, 'calls:read')) {
       items.push({ to: `${base}/calls`, label: 'Calls' });
     }
@@ -92,6 +95,7 @@ export function buildNavigation(
         { to: `${base}/assistant`, label: 'Assistant' },
         { to: `${base}/alerts`, label: 'Emergencies and alerts' },
         { to: `${base}/phone`, label: 'Phone and text replies' },
+        { to: `${base}/reviews`, label: 'Reviews' },
       );
       if (has('members:read')) setup.push({ to: `${base}/skills`, label: 'Team skills' });
     }

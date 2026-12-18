@@ -101,6 +101,7 @@ export const WEBHOOK_EVENTS = [
   'quote.accepted',
   'quote.rejected',
   'appointment.booked',
+  'payment.received',
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
@@ -108,6 +109,7 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
   'quote.accepted': 'A customer accepts a quote',
   'quote.rejected': 'A customer declines a quote',
   'appointment.booked': 'A visit is booked',
+  'payment.received': 'Stripe confirms a payment',
 };
 
 export const MAX_WEBHOOK_ENDPOINTS = 5;

@@ -30,6 +30,8 @@ export const MESSAGE_PURPOSES = [
   'appointment_reminder',
   'quote',
   'evidence_request',
+  'review_request',
+  'payment_request',
 ] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 

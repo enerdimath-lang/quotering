@@ -85,6 +85,7 @@ export const TIMELINE_EVENT_TYPES = [
   'quote_sent',
   'quote_accepted',
   'quote_rejected',
+  'payment_received',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 

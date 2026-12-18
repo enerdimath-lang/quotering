@@ -16,3 +16,4 @@ export * from './pricing/index';
 export * from './evidence/index';
 export * from './analytics/index';
 export * from './integrations/index';
+export * from './growth/index';

@@ -28,6 +28,7 @@ import { formatDate, formatDateTime } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
+import { PaymentsCard } from './PaymentsCard';
 import { LinesEditor, rowsFrom, toLines, type LineRow } from './QuoteLines';
 import { QUOTE_TONES } from './QuotesPage';
 
@@ -217,6 +218,8 @@ export function QuotePage() {
           </p>
         </Alert>
       ) : null}
+
+      {quote.status === 'accepted' ? <PaymentsCard quoteId={quote.id} /> : null}
 
       <Card title={editing ? 'Change the quote' : 'What the customer sees'}>
         {editing ? (

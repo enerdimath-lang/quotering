@@ -53,6 +53,7 @@ A business adds up to five https addresses and chooses which events each receive
 | `quote.accepted`     | A customer accepts a quote    | `quoteId`, `leadId`, `number`, `totalCents`, `currency` |
 | `quote.rejected`     | A customer declines a quote   | `quoteId`, `leadId`, `number`, `totalCents`, `currency` |
 | `appointment.booked` | A visit is booked or approved | `appointmentId`, `leadId`, `startsAt`, `isEmergency`    |
+| `payment.received`   | Stripe confirms a payment     | `paymentId`, `quoteId`, `amountCents`, `currency`       |
 
 The body is JSON: `{ "id": "<event id>", "type": "<event>", "createdAt": "<ISO time>", "data": { ... } }`. It holds ids
 and values like these only, never a name, phone number, email or message. Look a lead up through the public API.
@@ -72,6 +73,27 @@ growing pauses; then the delivery is marked failed and can be sent again from th
 the answer's body is not read. An address whose host resolves to a private, loopback or link-local address is never
 contacted. Addresses written as IP numbers, `localhost`, `.local` and `.internal` hosts, and addresses with a user name
 or password are refused when added.
+
+## Stripe
+
+Each business connects its own Stripe account, so customers pay into it directly. On the Integrations page an owner or
+office manager enters:
+
+- a **restricted key** with write access to Checkout Sessions only (a secret key also works but gives more than is
+  needed), and
+- the **signing secret** of a webhook endpoint created in Stripe at PUBLIC_API_URL/webhooks/stripe/<business id> (the
+  page shows the exact address) for checkout.session.completed, checkout.session.async_payment_succeeded and
+  checkout.session.expired.
+
+Both are stored encrypted and never shown again. On an accepted quote, "Ask for payment" creates a Stripe Checkout page
+for the quote's total (valid 23 hours, created with an idempotency key so a retry makes one page) and texts the link
+when the send rules allow. A payment is marked paid only from a notification signed with that business's secret, at
+most five minutes old, for a page QuoteRing created for that business, with the same amount and currency. Each
+notification is recorded once; a repeat changes nothing. The page a customer returns to confirms nothing. Paid payments
+appear in the Reports "Paid" figure, which stays "not known" until Stripe is connected.
+
+**Not verified with a real Stripe account.** Before use: create a restricted key and the webhook endpoint in test mode,
+connect, accept a quote, pay with a test card, and check the payment turns paid and the report counts it.
 
 ## Public API
 

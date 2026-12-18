@@ -14,3 +14,4 @@ export * from './pricing';
 export * from './evidence';
 export * from './analytics';
 export * from './integrations';
+export * from './growth';

@@ -141,6 +141,8 @@ export async function sendGate(
       : input.purpose === 'appointment_reminder' ||
           input.purpose === 'quote' ||
           input.purpose === 'evidence_request' ||
+          input.purpose === 'review_request' ||
+          input.purpose === 'payment_request' ||
           (input.purpose === 'missed_call_reply' && country.missedCallReplyNeedsConsent)
         ? 'contact'
         : null;
@@ -592,7 +594,7 @@ export async function handleInboundMessage(
           serviceId: null,
           message: event.body.slice(0, 2000) || null,
           referredBy: null,
-          utm: EMPTY_UTM,
+          utm: { ...EMPTY_UTM, campaign: number.label },
           referrer: null,
           landingPage: null,
           idempotencyKey: `msg:${event.messageId}`,

@@ -18,7 +18,7 @@ export async function textCustomer(
   tenantId: string,
   contactId: string,
   message: { body: string; idempotencyKey: string; now: Date; purpose?: MessagePurpose },
-): Promise<{ status: MessageStatus; blockedReason: BlockReason | null } | null> {
+): Promise<{ messageId: string; status: MessageStatus; blockedReason: BlockReason | null } | null> {
   const [phone] = await tx
     .select({ value: contactIdentities.value })
     .from(contactIdentities)
@@ -63,5 +63,9 @@ export async function textCustomer(
     },
     message.now,
   );
-  return { status: queued.status, blockedReason: queued.blockedReason };
+  return {
+    messageId: queued.messageId,
+    status: queued.status,
+    blockedReason: queued.blockedReason,
+  };
 }

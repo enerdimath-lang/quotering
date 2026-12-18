@@ -266,6 +266,7 @@ describe('navigation by role', () => {
       'Calendar',
       'Quotes',
       'Reports',
+      'Campaigns',
       'Calls',
       'Possible duplicates',
       'Team',
@@ -281,6 +282,7 @@ describe('navigation by role', () => {
       'Assistant',
       'Emergencies and alerts',
       'Phone and text replies',
+      'Reviews',
       'Team skills',
       'Integrations',
     ]);

@@ -6,6 +6,8 @@ import {
   MemoryMailer,
   aiTurnJob,
   deliverWebhook,
+  reviewRequestJob,
+  sendReviewRequest,
   integrationSyncJob,
   MockCrm,
   runIntegrationSync,
@@ -57,6 +59,11 @@ export interface TestApp {
   webhooks: {
     calls: Array<{ url: string; headers: Record<string, string>; body: string }>;
     answers: Array<number | Error>;
+  };
+  /** Stands in for Stripe: the calls made, and the statuses to answer with, in order. */
+  stripe: {
+    calls: Array<{ url: string; headers: Record<string, string>; body: string }>;
+    answers: number[];
   };
   /** The rule-based assistant. Tests can queue exact outputs on it. */
   ai: MockAiProvider;
@@ -162,6 +169,27 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     webhookFetch,
     lookupHost,
   };
+  const stripe: TestApp['stripe'] = { calls: [], answers: [] };
+  let sessions = 0;
+  const stripeFetch = ((url: string, init: RequestInit) => {
+    stripe.calls.push({
+      url,
+      headers: init.headers as Record<string, string>,
+      body: typeof init.body === 'string' ? init.body : '',
+    });
+    const status = stripe.answers.shift() ?? 200;
+    if (status !== 200) {
+      return Promise.resolve(new Response('{"error":{"message":"refused"}}', { status }));
+    }
+    sessions += 1;
+    const id = `cs_test_${Date.now().toString(36)}${sessions}`;
+    return Promise.resolve(
+      new Response(JSON.stringify({ id, url: `https://checkout.stripe.test/${id}` }), {
+        status: 200,
+      }),
+    );
+  }) as typeof fetch;
+  const reviews = { ...messaging, webOrigin: config.WEB_ORIGIN };
   const runJobs = async (limit = Number.POSITIVE_INFINITY) => {
     const outcomes: string[] = [];
     while (outcomes.length < limit) {
@@ -192,6 +220,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         outcomes.push(
           await deliverWebhook(integrations, webhookDeliverJob.schema.parse(next.data)),
         );
+      } else if (next.name === reviewRequestJob.name) {
+        outcomes.push(await sendReviewRequest(reviews, reviewRequestJob.schema.parse(next.data)));
       } else if (next.name === followUpJob.name) {
         outcomes.push(await runFollowUp(assistant, followUpJob.schema.parse(next.data)));
       }
@@ -203,6 +233,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     crm,
     webhookFetch,
     lookupHost,
+    stripeFetch,
     calendar,
     storage,
     ai,
@@ -229,6 +260,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     storage,
     crm,
     webhooks,
+    stripe,
     pendingJobs,
     runJobs,
     close: async () => {

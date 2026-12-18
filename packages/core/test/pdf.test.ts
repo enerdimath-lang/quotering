@@ -16,6 +16,7 @@ const summary = (overrides: Partial<ReportSummary> = {}): ReportSummary => ({
           firstResponseSeconds: 45,
           hasVisit: false,
           lostReason: null,
+          campaign: null,
         },
       ],
       quotesSent: [],

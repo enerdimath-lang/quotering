@@ -110,6 +110,24 @@ const ReportsPage = lazy(() =>
 const IntegrationsPage = lazy(() =>
   import('./pages/integrations/IntegrationsPage').then((m) => ({ default: m.IntegrationsPage })),
 );
+const CampaignsPage = lazy(() =>
+  import('./pages/campaigns/CampaignsPage').then((m) => ({ default: m.CampaignsPage })),
+);
+const NewCampaignPage = lazy(() =>
+  import('./pages/campaigns/CampaignsPage').then((m) => ({ default: m.NewCampaignPage })),
+);
+const CampaignPage = lazy(() =>
+  import('./pages/campaigns/CampaignsPage').then((m) => ({ default: m.CampaignPage })),
+);
+const ReviewsPage = lazy(() =>
+  import('./pages/reviews/ReviewsPage').then((m) => ({ default: m.ReviewsPage })),
+);
+const FeedbackPage = lazy(() =>
+  import('./pages/public/FeedbackPage').then((m) => ({ default: m.FeedbackPage })),
+);
+const PaymentDonePage = lazy(() =>
+  import('./pages/public/FeedbackPage').then((m) => ({ default: m.PaymentDonePage })),
+);
 const QuoteViewPage = lazy(() =>
   import('./pages/public/QuoteViewPage').then((m) => ({ default: m.QuoteViewPage })),
 );
@@ -166,6 +184,26 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
           }
         />
 
+        {/* A customer's page for saying how a visit went. The link is the permission. */}
+        <Route
+          path="f/:slug/:token"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <FeedbackPage />
+            </Suspense>
+          }
+        />
+
+        {/* Where Stripe sends a customer back to. It confirms nothing. */}
+        <Route
+          path="p/:slug/done"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <PaymentDonePage />
+            </Suspense>
+          }
+        />
+
         {/* A customer's page for sending photos. The link is the permission. */}
         <Route
           path="u/:slug/:token"
@@ -197,6 +235,10 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="pricing-rules" element={<PricingRulesPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="integrations" element={<IntegrationsPage />} />
+              <Route path="campaigns" element={<CampaignsPage />} />
+              <Route path="campaigns/new" element={<NewCampaignPage />} />
+              <Route path="campaigns/:campaignId" element={<CampaignPage />} />
+              <Route path="reviews" element={<ReviewsPage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />
