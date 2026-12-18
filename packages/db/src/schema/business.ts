@@ -26,6 +26,7 @@ import type {
   NotificationSettings,
   PriceKind,
   RecoverySettings,
+  ReviewSettings,
   EvidenceSettings,
   SchedulingSettings,
   ServiceAreaKind,
@@ -84,6 +85,8 @@ export const businessProfiles = pgTable(
       .$type<Partial<SchedulingSettings>>()
       .notNull()
       .default({}),
+    /** Review requests. Validated by `reviewSettingsSchema` on every read and write. */
+    reviewSettings: jsonb('review_settings').$type<Partial<ReviewSettings>>().notNull().default({}),
     /** How long photos and videos are kept. Validated by `evidenceSettingsSchema`. */
     evidenceSettings: jsonb('evidence_settings')
       .$type<Partial<EvidenceSettings>>()

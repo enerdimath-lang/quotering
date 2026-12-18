@@ -12,3 +12,4 @@ export * from './scheduling';
 export * from './pricing';
 export * from './evidence';
 export * from './integrations';
+export * from './growth';

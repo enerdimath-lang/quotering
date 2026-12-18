@@ -111,12 +111,13 @@ async function leadFacts(tx: Tx, tenantId: string, range: Range): Promise<LeadFa
     status: LeadFact['status'];
     source: LeadFact['source'];
     lost_reason: string | null;
+    campaign: string | null;
     first_response: string | number | null;
     has_visit: boolean;
   }>(
     tx,
     sql`
-    select l.status, l.source, l.lost_reason,
+    select l.status, l.source, l.lost_reason, l.utm->>'campaign' as campaign,
            (select extract(epoch from min(coalesce(m.sent_at, m.created_at)) - l.created_at)
               from messages m
               join conversations v on v.tenant_id = m.tenant_id and v.id = m.conversation_id
@@ -135,6 +136,7 @@ async function leadFacts(tx: Tx, tenantId: string, range: Range): Promise<LeadFa
     status: row.status,
     source: row.source,
     lostReason: row.lost_reason,
+    campaign: row.campaign,
     firstResponseSeconds:
       row.first_response === null ? null : Math.round(Number(row.first_response)),
     hasVisit: row.has_visit,
@@ -231,6 +233,29 @@ async function assistantFacts(tx: Tx, tenantId: string, range: Range) {
   };
 }
 
+/**
+ * Payments Stripe confirmed in the period. Null while the business has not connected Stripe: what
+ * was paid is then unknown, which is not the same as nothing.
+ */
+async function paymentFacts(tx: Tx, tenantId: string, range: Range) {
+  const [connected] = await rows<{ on: boolean }>(
+    tx,
+    sql`select exists (select 1 from payment_connections where tenant_id = ${tenantId}) as on`,
+  );
+  if (!connected?.on) return null;
+  const paid = await rows<{ amount_cents: string | number }>(
+    tx,
+    sql`
+    select p.amount_cents from payments p
+      join quotes q on q.tenant_id = p.tenant_id and q.id = p.quote_id
+      join leads l on l.tenant_id = q.tenant_id and l.id = q.lead_id
+     where p.tenant_id = ${tenantId} and p.status = 'paid' and l.is_test = false
+       and p.paid_at >= ${at(range.start)} and p.paid_at < ${at(range.end)}
+     limit ${MAX_FACTS}`,
+  );
+  return paid.map((row) => ({ amountCents: Number(row.amount_cents) }));
+}
+
 /** Every figure of the dashboard for one period, on the business's own calendar. */
 export async function getReportSummary(
   deps: ReportDeps,
@@ -251,8 +276,7 @@ export async function getReportSummary(
           (quote) => quote.sentAt >= bounds.start && quote.sentAt < bounds.end,
         ),
         quotesTouched,
-        // No payment provider reports to QuoteRing yet, so what was paid is unknown.
-        payments: null,
+        payments: await paymentFacts(tx, actor.tenantId, range),
         visits: await visitFacts(tx, actor.tenantId, range),
         assistantRuns: assistant.runs,
         assistantOutcomes: assistant.outcomes,

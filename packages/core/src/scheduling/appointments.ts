@@ -37,7 +37,8 @@ import { recordAudit } from '../identity/audit';
 import { recordOutboundEvent } from '../integrations/events';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
-import { calendarSyncJob, reminderJob } from '../jobRegistry';
+import { parseReviewSettings } from '../growth/reviews';
+import { calendarSyncJob, reminderJob, reviewRequestJob } from '../jobRegistry';
 import { lockKey } from '../leads/intake';
 import type { MessagingDeps } from '../messaging/numbers';
 import { loadServices } from '../setup/catalogue';
@@ -1031,5 +1032,15 @@ export async function recordOutcome(
       {},
       now,
     );
+    if (outcome === 'completed') {
+      const delayHours = parseReviewSettings(
+        (await readProfileRow(tx, actor.tenantId))?.reviewSettings,
+      ).delayHours;
+      await deps.jobs.enqueue(
+        reviewRequestJob,
+        { tenantId: actor.tenantId, appointmentId: row.id },
+        { tx, startAfter: new Date(now.getTime() + delayHours * 3_600_000) },
+      );
+    }
   });
 }

@@ -195,6 +195,21 @@ function Summary({ summary }: { summary: ReportSummary }) {
         </Table>
       ) : null}
 
+      {summary.campaigns.length > 0 ? (
+        <Table
+          caption="Campaigns and tracked numbers"
+          columns={['Campaign or number', 'Leads', 'With a visit']}
+        >
+          {summary.campaigns.map((row) => (
+            <tr key={row.campaign}>
+              <td>{row.campaign}</td>
+              <td>{row.leads}</td>
+              <td>{row.booked}</td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+
       {summary.lostReasons.length > 0 ? (
         <Table caption="Why leads were lost" columns={['Reason', 'Leads']}>
           {summary.lostReasons.map((row) => (

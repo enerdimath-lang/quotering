@@ -106,6 +106,8 @@ export interface LeadFact {
   /** The lead has a visit that is scheduled, completed or was a no-show. */
   hasVisit: boolean;
   lostReason: string | null;
+  /** The campaign a web form named, or the label of the number a caller rang. */
+  campaign: string | null;
 }
 
 export interface ResponseTimeMetric {
@@ -165,6 +167,28 @@ export function sourceBreakdown(leads: readonly LeadFact[]): SourceRow[] {
     rows.set(lead.source, row);
   }
   return [...rows.values()].sort((a, b) => b.leads - a.leads || a.source.localeCompare(b.source));
+}
+
+export interface CampaignRow {
+  campaign: string;
+  leads: number;
+  booked: number;
+}
+
+/** Leads and booked leads per campaign or tracked number, largest first. Leads without one are left out. */
+export function campaignBreakdown(leads: readonly LeadFact[]): CampaignRow[] {
+  const rows = new Map<string, CampaignRow>();
+  for (const lead of leads) {
+    const name = lead.campaign?.trim();
+    if (!name) continue;
+    const row = rows.get(name) ?? { campaign: name, leads: 0, booked: 0 };
+    row.leads += 1;
+    if (lead.hasVisit) row.booked += 1;
+    rows.set(name, row);
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.leads - a.leads || a.campaign.localeCompare(b.campaign),
+  );
 }
 
 export const NO_REASON = 'No reason given';
@@ -448,6 +472,7 @@ export function buildSummaryMetrics(
     quotes: quoteMetric(facts.quotesSent, now),
     money: moneyFigures(facts.quotesTouched, facts.payments, period, now),
     sources: sourceBreakdown(facts.leads),
+    campaigns: campaignBreakdown(facts.leads),
     lostReasons: lostReasonBreakdown(facts.leads),
     visits: visitMetric(facts.visits),
     technicians: technicianBreakdown(facts.visits),
@@ -498,6 +523,7 @@ export const reportSummarySchema = z.object({
     paid: moneyFigureSchema,
   }),
   sources: z.array(z.object({ source: z.enum(LEAD_SOURCES), leads: count, booked: count })),
+  campaigns: z.array(z.object({ campaign: z.string(), leads: count, booked: count })),
   lostReasons: z.array(z.object({ reason: z.string(), count })),
   visits: z.object({
     visits: count,

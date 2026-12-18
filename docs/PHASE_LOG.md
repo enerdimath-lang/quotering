@@ -704,3 +704,80 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
 - **Git:** branch `feature/phase-10-integrations`, commit
   `feat(integrations): add integration framework and first CRM adapter`.
 - **Next:** Phase 11, growth: follow-up, reviews, payments and attribution.
+
+## Phase 11: growth: payments, reviews, campaigns and attribution (2026-12-18)
+
+- **Outcome:** a business can connect its own Stripe account and ask customers to pay accepted quotes; a payment counts
+  as paid only when Stripe confirms it, and the Reports "Paid" figure now shows real money. Customers with a completed
+  visit are asked for a review, all of them, whatever they think of the work, and can tell the business privately how
+  it went. Owners and office managers can send campaigns to past customers who agreed to marketing, see who was left
+  out and why, and follow replies, bookings, payments and cost per booked job. Leads from calls and texts carry the
+  label of the number that was rung, so tracking numbers are reported like web campaigns. Everything was tested with a
+  recorded Stripe stand-in and the mock text sender; nothing was run against a real Stripe account.
+- **Features:** MK-02, MK-05 to MK-09, MK-11, AN-06 (from Phase 9), AN-09 and AN-10 done. IN-09, MK-10 and MK-12
+  partial. LC-07, LC-08, LC-11, IN-08, IN-11, IN-12, MK-03 and MK-04 deferred: each needs an app approved by Meta or
+  Google, or an inbound email provider, and cannot be built and tested honestly without one (see traceability notes).
+- **Decisions:**
+  - Each business connects its own Stripe account with a restricted key and its own webhook secret. Money never passes
+    through a platform account, and QuoteRing never sees a card. A Stripe Connect platform would avoid typing keys but
+    makes QuoteRing a party to every payment; it can be added later behind the same functions.
+  - Stripe's notifications arrive at `/webhooks/stripe/:tenantId`. The body is kept as bytes because the signature
+    covers them exactly, and it is checked with that business's own secret, with a five-minute tolerance, before
+    anything in it is read. A payment is marked paid only when the notification names a page QuoteRing made for that
+    business and the amount and currency match; a mismatch is recorded and audited, never paid. Each notification is
+    stored once per business, so a repeat changes nothing. The page a customer returns to confirms nothing.
+  - One open payment per quote, enforced by the database. A page is created with Stripe's idempotency key; if Stripe
+    refuses, the request is withdrawn and the reason shown.
+  - Review requests are queued when a visit is marked completed and decided when due: switched on, a review link set,
+    the visit still completed, not a test lead, the customer not asked in the last 90 days, and the send gate's consent
+    and opt-out rules. Nothing about the customer's feedback, rating or conversation is read. The feedback form is
+    separate, its answers are for staff, and it shows the review link whatever the rating. This keeps clear of review
+    gating, which review platforms forbid.
+  - Campaigns are texts with purpose `marketing`: they need the customer's latest recorded answer to marketing to be
+    yes, respect quiet hours, end with the opt-out sentence, reach at most 2,000 customers, and reach no customer who
+    had a campaign message in the last 30 days. Two campaigns of a business are sent one after the other so the 30-day
+    rule holds. The audience preview counts who is left out and why before anything is sent.
+  - Campaign results count replies within 14 days, bookings within 30 and payments within 60 of sending, and say on
+    screen that this is attribution by timing. Cost per booked job appears only when a cost was entered and something
+    was booked.
+  - A lead from a call or text takes the business number's label as its campaign. No new setting was added: naming a
+    number "Spring flyer" is enough to track it.
+  - Payments and review requests use their own message purposes (`payment_request`, `review_request`), which need the
+    customer's agreement to be contacted.
+- **Files:** `packages/shared/src/growth.ts`, `packages/shared/src/{analytics,integrations,leads,messaging}.ts`;
+  `packages/db/src/schema/growth.ts`, `packages/db/src/schema/business.ts`;
+  `packages/core/src/growth/{stripe,payments,reviews,campaigns}.ts`, `packages/core/src/analytics/reports.ts`,
+  `packages/core/src/messaging/{messages,calls}.ts`, `packages/core/src/scheduling/{appointments,notify}.ts`,
+  `packages/core/src/jobRegistry.ts`; `apps/api/src/routes/growth.ts`; `apps/worker/src/handlers.ts`;
+  `apps/web/src/pages/campaigns/CampaignsPage.tsx`, `apps/web/src/pages/reviews/ReviewsPage.tsx`,
+  `apps/web/src/pages/public/FeedbackPage.tsx`, `apps/web/src/pages/quotes/PaymentsCard.tsx`,
+  `apps/web/src/pages/integrations/StripeCard.tsx`; `docs/{COMPLIANCE_NOTES,INTEGRATIONS,METRICS}.md`.
+- **Database:** migration `0009_growth` adds `payment_connections`, `payments`, `payment_events`, `review_requests`,
+  `campaigns` and `campaign_recipients` under forced row-level security with same-business foreign keys, and
+  `review_settings` on `business_profiles`. Applied to `quotering` and `quotering_test`. Tenant-protected tables: 49.
+- **API:** under `/api/v1/t/:tenantId`: `payment-connection` (read, save, remove), `payments` (list, ask),
+  `review-settings`, `review-requests`, `campaigns` (list, create), `campaigns/preview`, `campaigns/:id` (results),
+  `campaigns/:id/send`. Public: `GET` and `POST /api/v1/public/b/:slug/feedback`. Provider:
+  `POST /webhooks/stripe/:tenantId`. New webhook event `payment.received`.
+- **Jobs:** `review.request`.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 1052 tests in 66 files passed (39 new: 16 API tests, 8 Stripe adapter tests, 4 database isolation tests, 6 shared rule tests, 5 web tests), migrations in sync, API, worker and web builds succeeded. Found while finishing: four API tests were wrong (a missing content type, a send job's outcome not counted, and a clock moved past the session lifetime) and were corrected; the reviews page copied loaded settings into state in an effect and now starts a form from them instead; a few type and lint findings were fixed. Not run: anything against a real Stripe account, real phones, and a live test in a browser.
+- **Acceptance (all automated):** a campaign never reaches an opted-out customer, one without marketing consent, or
+  one who heard from a campaign in the last 30 days; review requests go to an unhappy and a happy customer alike, and
+  the review link is offered after a rating of 1; a payment is marked paid only from a verified notification, an
+  unsigned, wrongly signed, stale or wrong-amount notification changes nothing, a repeat changes nothing, and the
+  return page calls no API; cost per booked job appears only with cost data.
+- **Security checks (all automated):** each business sees only its own payment settings, payments, notifications,
+  review requests and campaigns, and the database refuses rows that point across businesses; a notification signed for
+  one business cannot pay another's page; the Stripe key and secret are never returned and are stored encrypted;
+  campaigns are written by owners and office managers, read by analysts, closed to dispatchers and technicians, and
+  answer 404 to another business; a feedback link opens one request in one business.
+- **Known limitations:**
+  - Not verified with a real Stripe account; `docs/INTEGRATIONS.md` lists the checks to run in Stripe's test mode.
+  - No refunds, deposits, partial payments or invoices. A refund made in Stripe is not reflected.
+  - Reviews are requested by link only; QuoteRing does not read or answer reviews on Google.
+  - Campaigns are texts only, sent at once (no scheduling), with no A/B testing and no email.
+  - Meta and Google lead and conversion integrations and email capture are deferred, as listed above.
+  - Campaign attribution is by timing within fixed windows, not by tracked links.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-11-growth`, commit `feat(growth): add follow-up, reviews, payments and attribution`.
+- **Next:** Phase 12, hardening and production readiness.

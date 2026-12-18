@@ -18,6 +18,8 @@ import {
   createIntegrations,
   type CrmProvider,
   type IntegrationDeps,
+  type PaymentDeps,
+  type ReviewDeps,
   publicApiUrl,
   type AiProvider,
   type EvidenceDeps,
@@ -52,6 +54,7 @@ import { publicRoutes } from './routes/public';
 import { evidencePublicRoutes, evidenceRoutes, fileRoutes } from './routes/evidence';
 import { pricingRoutes, quotePublicRoutes } from './routes/pricing';
 import { reportRoutes } from './routes/reports';
+import { feedbackPublicRoutes, growthRoutes, stripeWebhookRoutes } from './routes/growth';
 import {
   integrationCallbackRoutes,
   integrationRoutes,
@@ -81,6 +84,8 @@ export interface AppDependencies {
   /** Sends webhook notifications and resolves their hosts. Replaceable in tests. */
   webhookFetch?: typeof fetch;
   lookupHost?: (host: string) => Promise<string[]>;
+  /** Reaches Stripe. Replaceable in tests. */
+  stripeFetch?: typeof fetch;
   /** Looks at photos. Defaults to what the configuration asks for. */
   ai?: AiProvider;
   /** Replaceable in tests, to see which jobs were enqueued. */
@@ -98,6 +103,8 @@ declare module 'fastify' {
     pricing: QuoteDeps;
     evidence: EvidenceDeps;
     integrations: IntegrationDeps;
+    payments: PaymentDeps;
+    reviews: ReviewDeps;
   }
 }
 
@@ -178,6 +185,15 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     ...(deps.lookupHost ? { lookupHost: deps.lookupHost } : {}),
   });
 
+  app.decorate('payments', {
+    ...app.messaging,
+    credentialsKey: integrations.credentialsKey,
+    webOrigin: config.WEB_ORIGIN,
+    apiUrl: publicApiUrl(config),
+    ...(deps.stripeFetch ? { stripeFetch: deps.stripeFetch } : {}),
+  });
+  app.decorate('reviews', { ...app.messaging, webOrigin: config.WEB_ORIGIN });
+
   registerErrorHandling(app);
 
   await app.register(helmet, {
@@ -224,6 +240,9 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(evidenceRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(reportRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(integrationRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(growthRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(feedbackPublicRoutes, { prefix: '/api/v1/public' });
+  await app.register(stripeWebhookRoutes);
   await app.register(integrationCallbackRoutes, { prefix: '/api/v1/integrations' });
   await app.register(publicApiRoutes, { prefix: '/api/v1/ext' });
   await app.register(fileRoutes, { prefix: '/api/v1/files' });

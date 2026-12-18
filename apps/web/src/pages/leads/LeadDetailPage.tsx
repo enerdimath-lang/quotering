@@ -105,6 +105,10 @@ export function describeEvent(event: TimelineEvent): string {
       return 'Customer accepted the quote';
     case 'quote_rejected':
       return 'Customer declined the quote';
+    case 'payment_received':
+      return text(data.number)
+        ? `Stripe confirmed payment of quote ${text(data.number)}`
+        : 'Stripe confirmed a payment';
   }
 }
 

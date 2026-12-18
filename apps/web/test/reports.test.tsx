@@ -57,6 +57,7 @@ const emptySummary = (): ReportSummary => ({
     paid: { cents: null, count: 0 },
   },
   sources: [],
+  campaigns: [],
   lostReasons: [],
   visits: { visits: 0, completed: 0, noShows: 0, cancelled: 0, noShowRate: null },
   technicians: [],

@@ -1,6 +1,8 @@
 import {
   aiTurnJob,
   deliverWebhook,
+  reviewRequestJob,
+  sendReviewRequest,
   dispatchOutboundEvents,
   eventsDispatchJob,
   integrationSyncJob,
@@ -169,6 +171,11 @@ export async function registerHandlers({
       lastAttempt: context.attempt >= (webhookDeliverJob.retryLimit ?? 0),
     });
     logger.info({ deliveryId: data.deliveryId, outcome }, 'Notification handled');
+  });
+
+  await jobs.work(reviewRequestJob, async (data) => {
+    const outcome = await sendReviewRequest({ ...messaging, webOrigin }, data);
+    logger.info({ appointmentId: data.appointmentId, outcome }, 'Review request handled');
   });
 
   await jobs.work(followUpJob, async (data) => {

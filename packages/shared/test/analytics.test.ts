@@ -44,6 +44,7 @@ const lead = (overrides: Partial<LeadFact> = {}): LeadFact => ({
   firstResponseSeconds: null,
   hasVisit: false,
   lostReason: null,
+  campaign: null,
   ...overrides,
 });
 const quote = (overrides: Partial<QuoteFact> = {}): QuoteFact => ({

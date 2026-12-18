@@ -151,6 +151,15 @@ export const eventsDispatchJob = defineJob({
   expireInSeconds: 120,
 });
 
+/** Asks a customer for a review some hours after a completed visit. */
+export const reviewRequestJob = defineJob({
+  name: 'review.request',
+  schema: z.object({ ...tenantJob, appointmentId: z.uuid() }),
+  retryLimit: 3,
+  retryDelaySeconds: 60,
+  expireInSeconds: 60,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
@@ -168,4 +177,5 @@ export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   integrationSyncJob,
   webhookDeliverJob,
   eventsDispatchJob,
+  reviewRequestJob,
 ];

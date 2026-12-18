@@ -85,3 +85,35 @@ Known gaps in this model:
 2. Have counsel review the default message wording, the consent basis and the country profile for the market.
 3. Publish a privacy notice and messaging terms that match what the business sends.
 4. Run the checklist in `docs/TELEPHONY_TEST_CHECKLIST.md` with real phones.
+
+## Campaigns, review requests and payment requests
+
+These pass the same send gate as every other message. What each needs before it is sent:
+
+| Message         | Purpose           | Needs                                                           | Extra rules                                                                                                                                    |
+| --------------- | ----------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Campaign        | `marketing`       | Recorded agreement to marketing (the latest answer must be yes) | Quiet hours always apply. At most one campaign message per customer in 30 days. Ends with "Reply STOP to opt out." At most 2,000 per campaign. |
+| Review request  | `review_request`  | Recorded agreement to be contacted                              | Only after a visit marked completed, only when the business switched requests on, at most once per customer in 90 days.                        |
+| Payment request | `payment_request` | Recorded agreement to be contacted                              | Only for a quote the customer accepted.                                                                                                        |
+
+- A campaign's audience is worked out when it is sent: customers who opted out, did not agree to marketing, have no
+  phone number, or heard from a campaign in the last 30 days are left out and counted by reason on screen. The gate
+  checks again for each message.
+- Leads made in test mode never enter an audience, and a business that is not live reaches only its test numbers.
+- **Review requests do not depend on what the customer thinks.** Every customer with a completed visit is asked in the
+  same words. The message also links to a short feedback form; its answers are shown to staff only and are never used to
+  decide who is asked for a public review, and the review link is offered on the feedback page whatever rating is given.
+  This follows platform rules against selective solicitation ("review gating"). Reviews are not bought, written or
+  posted by QuoteRing.
+- Campaign results count replies, bookings and payments by timing after sending. They are attribution, not proof of
+  effect, and the page says so.
+
+## Payments
+
+- Each business connects its own Stripe account with a restricted key and its own webhook signing secret. Money goes to
+  that account; QuoteRing never holds funds or sees card details.
+- A payment is marked paid only from a Stripe notification whose signature matches the business's secret, is less than
+  five minutes old, names a Checkout page QuoteRing made for that business, and reports the same amount and currency.
+  A customer returning from the payment page changes nothing. Each notification is handled once.
+- Keys and secrets are stored encrypted and never shown again; the page shows only the key's kind and last four
+  characters.

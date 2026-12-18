@@ -37,18 +37,19 @@ A call counts in the period of the moment it started.
 A lead counts in the period of the moment it arrived. All lead figures are about the leads that arrived in the period,
 as they stand now.
 
-| Figure                      | Definition                                                                                                                                                                         |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New leads                   | Leads that arrived in the period.                                                                                                                                                  |
-| Qualified or further        | Of those, the leads whose status is now qualified, booked or won.                                                                                                                  |
-| Qualification rate          | Qualified or further ÷ new leads.                                                                                                                                                  |
-| With a visit                | Of the new leads, those with a visit that is scheduled, completed or was a no-show.                                                                                                |
-| Booking rate                | With a visit ÷ new leads.                                                                                                                                                          |
-| Got a reply                 | New leads whose customer was sent at least one message (by the assistant, a person or an automatic reply) after the lead arrived.                                                  |
-| Typical time to first reply | The median, over leads that got a reply, of the time from the lead arriving to the first message that went out to the customer.                                                    |
-| Nine in ten within          | The 90th percentile of the same times (nearest rank).                                                                                                                              |
-| Where leads came from       | New leads per source, with how many of them have a visit.                                                                                                                          |
-| Why leads were lost         | New leads that are now lost, grouped by the reason staff typed. Reasons are compared without case and surrounding spaces. A lost lead without a reason is under "No reason given". |
+| Figure                        | Definition                                                                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New leads                     | Leads that arrived in the period.                                                                                                                                                  |
+| Qualified or further          | Of those, the leads whose status is now qualified, booked or won.                                                                                                                  |
+| Qualification rate            | Qualified or further ÷ new leads.                                                                                                                                                  |
+| With a visit                  | Of the new leads, those with a visit that is scheduled, completed or was a no-show.                                                                                                |
+| Booking rate                  | With a visit ÷ new leads.                                                                                                                                                          |
+| Got a reply                   | New leads whose customer was sent at least one message (by the assistant, a person or an automatic reply) after the lead arrived.                                                  |
+| Typical time to first reply   | The median, over leads that got a reply, of the time from the lead arriving to the first message that went out to the customer.                                                    |
+| Nine in ten within            | The 90th percentile of the same times (nearest rank).                                                                                                                              |
+| Where leads came from         | New leads per source, with how many of them have a visit.                                                                                                                          |
+| Campaigns and tracked numbers | New leads per campaign: the `utm_campaign` a web form carried, or the label of the business number a caller rang or texted. Leads with neither are left out.                       |
+| Why leads were lost           | New leads that are now lost, grouped by the reason staff typed. Reasons are compared without case and surrounding spaces. A lost lead without a reason is under "No reason given". |
 
 Known limits: a lead that was qualified and later lost counts as lost, not as qualified, because only the current
 status is used. A phone call that was answered is not a "reply"; only messages are.
@@ -79,7 +80,7 @@ any field beside the four. Amounts are a quote's total including tax, in the bus
 | Work completed        | The totals of accepted quotes for whose lead a visit was completed in the period (by the end time of the first completed visit).           |
 | Paid                  | Payments a payment provider confirmed in the period.                                                                                       |
 
-"Paid" is shown as "Not known yet" until a payment provider reports to QuoteRing. Unknown is not zero. No figure is
+"Paid" counts payments Stripe confirmed in the period, for quotes of real (not test) leads, by the time Stripe confirmed them. It is shown as "Not known yet" until the business connects Stripe. Unknown is not zero. No figure is
 called revenue, and nothing is described as recovered revenue, because nothing here is verified income.
 
 ## Visits

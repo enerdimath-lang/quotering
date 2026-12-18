@@ -41,6 +41,7 @@ import { errorMessage } from '../../lib/forms';
 import { formatDateTime } from '../../lib/format';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
+import { StripeCard } from './StripeCard';
 
 const connectionsSchema = z.object({ items: z.array(integrationConnectionSchema) });
 
@@ -558,6 +559,7 @@ export function IntegrationsPage() {
           <Connection key={connection.provider} connection={connection} />
         ))
       )}
+      <StripeCard />
       <Webhooks />
       <ApiKeys />
     </div>
