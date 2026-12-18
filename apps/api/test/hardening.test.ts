@@ -41,7 +41,7 @@ const api = (actor: Actor) => `/api/v1/t/${actor.tenantId}`;
 const get = (owner: Actor, path: string, as: Actor = owner) =>
   call(t, 'GET', `${api(owner)}${path}`, { cookie: as.cookie });
 const send = (
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   owner: Actor,
   path: string,
   body?: unknown,
@@ -219,20 +219,25 @@ describe('plans', () => {
       await admin.query(
         `insert into messages (id, tenant_id, conversation_id, direction, author, body, purpose, status, created_at)
          select gen_random_uuid(), $1, $2, 'outbound', 'staff', 'earlier', 'conversation', 'sent', $3
-           from generate_series(1, 500)`,
+           from generate_series(1, 499)`,
         [b.tenantId, conversation, new Date(START.getTime() - DAY)],
       );
     });
     const { textCustomer } = await import('@quotering/core');
     const { createDatabase, withTenant } = await import('@quotering/db');
     const deps = { ...t.app.messaging, db: createDatabase(t.pool) };
-    const result = await withTenant(deps.db, b.tenantId, (tx) =>
-      textCustomer(deps, tx, b.tenantId, customer.contactId, {
-        body: 'Your visit is tomorrow',
-        idempotencyKey: `limit-${newId()}`,
-        now: fixedNow,
-      }),
-    );
+    const textNow = () =>
+      withTenant(deps.db, b.tenantId, (tx) =>
+        textCustomer(deps, tx, b.tenantId, customer.contactId, {
+          body: 'Your visit is tomorrow',
+          idempotencyKey: `limit-${newId()}`,
+          now: fixedNow,
+        }),
+      );
+    // The 500th message of the month is the last one allowed, and it really goes out.
+    expect(await textNow()).toMatchObject({ status: 'queued' });
+    expect(await t.runJobs()).toEqual(['sent']);
+    const result = await textNow();
     expect(result).toMatchObject({ status: 'blocked', blockedReason: 'plan_limit' });
     expect((await get(b, '/plan')).json<PlanResponse>().usage.messagesThisMonth).toBe(500);
 
@@ -553,6 +558,82 @@ describe('monitoring', () => {
   });
 });
 
+describe('found by the audit', () => {
+  it('locks the second step after ten wrong codes, even across new sign-ins', async () => {
+    const actor = await signUp(t);
+    const setup = (await call(t, 'POST', '/api/v1/auth/mfa/setup', { cookie: actor.cookie })).json<{
+      secret: string;
+    }>();
+    await call(t, 'POST', '/api/v1/auth/mfa/enable', {
+      cookie: actor.cookie,
+      body: { code: codeFor(setup.secret) },
+    });
+    fixedNow = new Date(START.getTime() + 60_000);
+    const wrong = codeFor(setup.secret) === '000000' ? '111111' : '000000';
+    const login = () =>
+      call(t, 'POST', '/api/v1/auth/login', {
+        body: { email: actor.email, password: STRONG_PASSWORD },
+      });
+    let last = '';
+    // Two fresh challenges, five wrong codes each: ten in a row.
+    for (let round = 0; round < 2; round += 1) {
+      const challenge = (await login()).json<{ challenge: string }>().challenge;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const response = await call(t, 'POST', '/api/v1/auth/login/mfa', {
+          body: { challenge, code: wrong },
+        });
+        last = response.json<{ error: { message: string } }>().error.message;
+      }
+    }
+    expect(last).toMatch(/Too many wrong codes/);
+    // Even the right code is refused while locked.
+    const challenge = (await login()).json<{ challenge: string }>().challenge;
+    const refused = await call(t, 'POST', '/api/v1/auth/login/mfa', {
+      body: { challenge, code: codeFor(setup.secret) },
+    });
+    expect(refused.statusCode).toBe(401);
+    expect(await auditActions({ actorUserId: actor.userId })).toContain('auth.mfa_locked');
+    // After the lock, the right code works again.
+    fixedNow = new Date(START.getTime() + 17 * 60_000);
+    const again = (await login()).json<{ challenge: string }>().challenge;
+    expect(
+      (
+        await call(t, 'POST', '/api/v1/auth/login/mfa', {
+          body: { challenge: again, code: codeFor(setup.secret) },
+        })
+      ).statusCode,
+    ).toBe(200);
+  });
+
+  it('counts a member turned back on against the seats', async () => {
+    const b = await signUp(t);
+    await setPlan(b, 'starter');
+    const first = await addMember(t, b, 'dispatcher');
+    for (let index = 0; index < 3; index += 1) await addMember(t, b, 'dispatcher');
+    expect(
+      (await send('PATCH', b, `/members/${first.membershipId}`, { status: 'disabled' })).statusCode,
+    ).toBe(200);
+    await addMember(t, b, 'dispatcher');
+    const back = await send('PATCH', b, `/members/${first.membershipId}`, {
+      status: 'active',
+    });
+    expect(back.statusCode).toBe(422);
+  });
+
+  it('sends nothing to outside systems once the plan leaves integrations out', async () => {
+    const b = await signUp(t);
+    await send('POST', b, '/webhooks', {
+      url: 'https://hooks.example.com/in',
+      events: ['lead.created'],
+    });
+    await setPlan(b, 'starter');
+    await lead(b);
+    const { dispatchOutboundEvents } = await import('@quotering/core');
+    await dispatchOutboundEvents(t.app.integrations, [b.tenantId]);
+    expect(await t.runJobs()).toEqual([]);
+    expect(t.webhooks.calls).toHaveLength(0);
+  });
+});
 /** The smallest valid PNG, 480 by 480, so it is not flagged as too small. */
 function png(): Buffer {
   const header = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

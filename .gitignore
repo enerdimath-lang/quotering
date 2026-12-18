@@ -1,6 +1,6 @@
-# Reference codebases (Aaga no-code platform). Read-only context, never part of this repo.
-/nocode-backend-aaga-main-qa/
-/nocode-frontend-aaga-main-qa/
+# Reference codebases (the earlier no-code platform). Read-only context, never part of this repo.
+/nocode-backend-*/
+/nocode-frontend-*/
 
 # Dependencies and build output
 node_modules/

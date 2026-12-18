@@ -198,6 +198,20 @@ function assertCanManage(actor: TenantActor, target: MemberRow, newRole?: Tenant
   }
 }
 
+/**
+ * Refuses when the plan's people are all used, counting open invitations. Taken under a lock, so two
+ * requests at once cannot pass the limit together.
+ */
+async function assertSeatAvailable(tx: Tx, tenantId: string, now: Date): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`seats:${tenantId}`}, 0))`);
+  const { limits } = await readEntitlements(tx, tenantId);
+  if ((await seatsInUse(tx, tenantId, now)) >= limits.members) {
+    throw ruleViolation(
+      `This plan allows ${limits.members} people, counting open invitations. Remove someone or revoke an invitation first.`,
+    );
+  }
+}
+
 export async function updateMember(
   deps: IdentityDeps,
   actor: TenantActor,
@@ -208,6 +222,10 @@ export async function updateMember(
     const [target] = await selectMembers(tx, actor.tenantId, membershipId);
     if (!target) throw notFound('Team member');
     assertCanManage(actor, target, input.role);
+    // Turning someone back on takes a seat, like an invitation does.
+    if (input.status === 'active' && target.status !== 'active') {
+      await assertSeatAvailable(tx, actor.tenantId, clock(deps));
+    }
 
     await tx
       .update(memberships)
@@ -330,16 +348,7 @@ export async function createInvitation(
         ),
       );
 
-    // Seats are counted under a lock, so two invitations at once cannot pass the limit together.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`seats:${actor.tenantId}`}, 0))`,
-    );
-    const { limits } = await readEntitlements(tx, actor.tenantId);
-    if ((await seatsInUse(tx, actor.tenantId, now)) >= limits.members) {
-      throw ruleViolation(
-        `This plan allows ${limits.members} people, counting open invitations. Remove someone or revoke an invitation first.`,
-      );
-    }
+    await assertSeatAvailable(tx, actor.tenantId, now);
 
     try {
       // A savepoint, so a duplicate does not abort the surrounding transaction.

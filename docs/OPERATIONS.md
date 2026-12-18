@@ -18,7 +18,8 @@ run locally, the result is stated.
 
 Every setting is in `.env.example`, with what it does. The process refuses to start with a missing or malformed
 value and names it without printing secrets. In production these are required: `DATABASE_URL`, `WEB_ORIGIN` (https),
-`PUBLIC_API_URL` (https), `SMTP_URL`, `FILE_URL_SIGNING_KEY`; and `CREDENTIALS_ENCRYPTION_KEY` to use Google
+`SMTP_URL`, `FILE_URL_SIGNING_KEY`; `PUBLIC_API_URL` (it must be https in production, and Twilio, Google Calendar, Jobber
+and Stripe all need it, though the process starts without it); and `CREDENTIALS_ENCRYPTION_KEY` to use Google
 Calendar, Jobber, webhooks, Stripe or two-step sign-in. Keys are 32 random bytes in base64:
 
 ```

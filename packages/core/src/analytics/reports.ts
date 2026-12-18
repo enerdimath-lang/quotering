@@ -395,7 +395,8 @@ const DATASETS: Record<
         join leads l on l.tenant_id = q.tenant_id and l.id = q.lead_id
         left join business_profiles p on p.tenant_id = q.tenant_id
        where q.tenant_id = ${tenantId} and l.is_test = false
-         and q.created_at >= ${at(range.start)} and q.created_at < ${at(range.end)}
+         and q.status in ('sent', 'accepted', 'rejected')
+         and q.sent_at >= ${at(range.start)} and q.sent_at < ${at(range.end)}
        order by q.number
        limit ${MAX_EXPORT_ROWS + 1}`,
     cells: (row) => [

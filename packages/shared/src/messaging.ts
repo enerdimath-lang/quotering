@@ -69,6 +69,7 @@ export const BLOCK_REASONS = [
   'no_sender_number',
   'not_a_mobile_number',
   'plan_limit',
+  'contact_deleted',
 ] as const;
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
@@ -82,6 +83,7 @@ export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
   no_sender_number: 'The business has no number that can send messages',
   not_a_mobile_number: 'The caller did not share a number that can receive messages',
   plan_limit: 'The business has sent all the messages its plan allows this month',
+  contact_deleted: "The customer's personal data was removed before it was sent",
 };
 
 export const CALL_STATUSES = ['ringing', 'answered', 'missed', 'failed'] as const;

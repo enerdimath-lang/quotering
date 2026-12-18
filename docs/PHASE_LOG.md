@@ -4,7 +4,7 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
 
 ## Phase 0: discovery and architecture (2026-12-09)
 
-- **Outcome:** repository initialised; existing Aaga code surveyed; architecture, decisions and roadmap written. No
+- **Outcome:** repository initialised; existing reference code surveyed; architecture, decisions and roadmap written. No
   feature code.
 - **Decisions:** ADR-0001 to ADR-0008.
 - **Files:** `README.md`, `.gitignore`, `docs/**`.
@@ -856,3 +856,24 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens.
 - **Git:** branch `feature/phase-12-hardening`, commit `feat(platform): add subscriptions, flags and production readiness`.
 - **Next:** Phase 13 is the future roadmap and is not built. The open launch items are in LAUNCH_CHECKLIST.md.
+
+## Audit and fixes (2026-12-18)
+
+- **Outcome:** the whole codebase was reviewed in four independent passes (security and tenant isolation, correctness
+  of Phases 8 to 10, correctness of Phases 11 and 12, compliance, documents and accessibility). No finding was high
+  severity. 23 findings were fixed, four were decided and documented instead; every one is listed in
+  `docs/AUDIT_2026-12-18.md`.
+- **Most important fixes:** the last message of each month's allowance was held back; wrong two-step codes were not
+  limited per person; a customer paying by bank debit could pay twice; removing a customer's data left their name in
+  Google Calendar and their links working; two Jobber clients could be created for one customer; a STOP after a manual
+  opt-out was not recorded as the customer's own; the assistant's price and link filter missed common forms; the IPv6
+  check for webhook addresses missed forms that reach private networks.
+- **Also:** the earlier platform's name was removed from every document and setting. The reference folders are now
+  matched by pattern (`nocode-backend-*`, `nocode-frontend-*`) in `.gitignore`, `.prettierignore` and
+  `eslint.config.js`, and are still ignored (checked with `git check-ignore`).
+- **Database:** migration `0011_audit_fixes` adds `mfa_failures` and `mfa_locked_until` to `users` and widens the plan
+  guard trigger to a business's status. Applied to `quotering` and `quotering_test`.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 1082 tests in 70 files
+  passed (new regression tests for the allowance, the two-step lock, seats, downgrades, STOP, IPv6 forms and the reply
+  filter), builds succeeded. Three existing tests were updated for intended changes in wording.
+- **Git:** branch `feature/audit-fixes`, commit `fix(platform): resolve post-build audit findings`.

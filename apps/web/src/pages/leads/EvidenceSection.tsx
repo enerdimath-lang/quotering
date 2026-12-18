@@ -26,7 +26,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { apiRequest, apiUpload } from '../../lib/api';
 import { errorMessage, formValues } from '../../lib/forms';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, notSentReason } from '../../lib/format';
 import { can } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 
@@ -125,10 +125,11 @@ function EvidenceRow({
             alt={`${name}, added ${formatDateTime(item.createdAt)}`}
             style={{ maxWidth: '16rem', maxHeight: '12rem' }}
           />
+          <span className="qr-visually-hidden"> (opens in a new tab)</span>
         </a>
       ) : item.url ? (
         <a className="qr-link" href={item.url} target="_blank" rel="noreferrer">
-          Open the video
+          Open the video<span className="qr-visually-hidden"> (opens in a new tab)</span>
         </a>
       ) : null}
       <p className="qr-muted">Added {formatDateTime(item.createdAt)}.</p>
@@ -311,7 +312,9 @@ export function EvidenceSection({ leadId }: { leadId: string }) {
                   <p>
                     {ask.data.delivery === 'queued'
                       ? 'A text with the link is on its way to the customer.'
-                      : 'No text was sent: the customer has not agreed to texts, has opted out, or there is no number to use. Pass the link on yourself.'}
+                      : ask.data.delivery === 'blocked'
+                        ? `No text was sent: ${notSentReason(ask.data.blockedReason)}. Pass the link on yourself.`
+                        : 'No text was sent: there is no number to text from or to. Pass the link on yourself.'}
                   </p>
                   <p>
                     The link, shown only now: <code>{ask.data.link}</code>

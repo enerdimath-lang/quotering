@@ -16,7 +16,7 @@ pacing; the brief's safety rules still apply.
 - A phase is committed only after lint, typecheck, tests and build pass. The phase log records the commands and results.
 - Conventional Commit messages. Small follow-up fixes within a phase are separate commits on that phase's branch.
 - No push, no merge into `main`, no force-push, no history rewriting without explicit approval.
-- No secrets, `.env` files or real customer data are committed. The Aaga reference folders are ignored.
+- No secrets, `.env` files or real customer data are committed. The reference folders are ignored.
 
 ## Merging
 

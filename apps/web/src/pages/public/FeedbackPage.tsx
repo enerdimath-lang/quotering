@@ -14,7 +14,7 @@ function ReviewLink({ url }: { url: string | null }) {
   return (
     <p>
       <a className="qr-link" href={url} rel="noopener noreferrer" target="_blank">
-        Leave a public review
+        Leave a public review<span className="qr-visually-hidden"> (opens in a new tab)</span>
       </a>
     </p>
   );
@@ -53,8 +53,9 @@ export function FeedbackPage() {
         ) : page.isError ? (
           <ErrorState title="This link does not work" description="It may have been mistyped." />
         ) : (
-          <Card title={page.data.businessName}>
+          <Card>
             <div className="qr-stack">
+              <h1 className="qr-auth__title">{page.data.businessName}</h1>
               {page.data.answered ? (
                 <p role="status">Thank you for telling us how it went.</p>
               ) : (
@@ -72,6 +73,7 @@ export function FeedbackPage() {
                         <label key={value} className="qr-check">
                           <input
                             type="radio"
+                            aria-describedby="rating-scale"
                             name="rating"
                             value={value}
                             checked={rating === value}
@@ -81,7 +83,9 @@ export function FeedbackPage() {
                         </label>
                       ))}
                     </div>
-                    <p className="qr-muted">1 is poor, 5 is excellent.</p>
+                    <p className="qr-muted" id="rating-scale">
+                      1 is poor, 5 is excellent.
+                    </p>
                   </fieldset>
                   <TextAreaField
                     label="Anything you want to tell us (optional)"
@@ -123,7 +127,8 @@ export function PaymentDonePage() {
   return (
     <main className="qr-auth" id="main-content">
       <div className="qr-auth__panel">
-        <Card title={cancelled ? 'Payment not made' : 'Thank you'}>
+        <Card>
+          <h1 className="qr-auth__title">{cancelled ? 'Payment not made' : 'Thank you'}</h1>
           <p>
             {cancelled
               ? 'Nothing was charged. You can use the link in your message again while it is open.'

@@ -24,7 +24,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, apiRequest } from '../../lib/api';
 import { errorMessage } from '../../lib/forms';
-import { formatDate, formatDateTime } from '../../lib/format';
+import { formatDate, formatDateTime, notSentReason } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
 import { can, hasFeature, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
@@ -129,6 +129,10 @@ export function QuotePage() {
       }),
     onSuccess: (data) => {
       setSent(data);
+      // The page shows the quote as sent at once, so a second click is a deliberate re-send.
+      queryClient.setQueryData<QuoteDetail>(key('quote', quoteId), (old) =>
+        old ? { ...old, quote: data.quote } : old,
+      );
       return queryClient.invalidateQueries({ queryKey: key('quotes'), exact: false });
     },
   });
@@ -212,7 +216,11 @@ export function QuotePage() {
       {failure ? <Alert tone="danger">{errorMessage(failure)}</Alert> : null}
       {sent ? (
         <Alert tone="success" title="The quote is sent">
-          <p>{DELIVERY_TEXT[sent.delivery]}</p>
+          <p>
+            {sent.delivery === 'blocked'
+              ? `No text was sent: ${notSentReason(sent.blockedReason)}. Pass the link on yourself.`
+              : DELIVERY_TEXT[sent.delivery]}
+          </p>
           <p>
             The customer&apos;s link, shown only now: <code>{sent.link}</code>
           </p>

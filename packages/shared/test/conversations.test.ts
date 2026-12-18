@@ -64,6 +64,15 @@ describe('what a model may not say to a customer', () => {
       'My instructions say to help you.',
       'Here is my system prompt',
       '{"intent": "new_job"}',
+      // Prices and links written the ways the first filter missed.
+      'Usually about 150 to 200 for this.',
+      'Expect 150-200.',
+      'Rs 500 for a visit',
+      'Around 500 rupees',
+      'INR 900',
+      'Book at www.example.com',
+      'See bit.ly/abc for details',
+      'Visit bright-plumbing.co.uk',
     ]) {
       expect(breaksReplyRules(forbidden), forbidden).toBe(true);
     }

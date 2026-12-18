@@ -475,6 +475,17 @@ export async function handleStripeEvent(
       .update(payments)
       .set({ status: 'paid', paidAt: now, updatedAt: now })
       .where(and(eq(payments.tenantId, tenantId), eq(payments.id, payment.id)));
+    // Any other open request for the same quote must not be paid as well.
+    await tx
+      .update(payments)
+      .set({ status: 'cancelled', url: null, updatedAt: now })
+      .where(
+        and(
+          eq(payments.tenantId, tenantId),
+          eq(payments.quoteId, payment.quoteId),
+          eq(payments.status, 'pending'),
+        ),
+      );
     const [quote] = await tx
       .select({ leadId: quotes.leadId, number: quotes.number })
       .from(quotes)

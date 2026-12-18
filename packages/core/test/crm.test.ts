@@ -300,11 +300,25 @@ describe('private addresses', () => {
       'fd00::1',
       'fe80::1',
       '::ffff:127.0.0.1',
+      '::ffff:7f00:1',
+      '64:ff9b::a9fe:a9fe',
+      '64:ff9b::169.254.169.254',
+      '2002:a9fe:a9fe::1',
+      '::169.254.169.254',
+      '2001:db8::1',
+      'fe80::1%eth0',
       'not-an-address',
     ]) {
       expect(isPrivateAddress(address), address).toBe(true);
     }
-    for (const address of ['203.0.113.10', '8.8.8.8', '172.32.0.1', '2606:4700::1111']) {
+    for (const address of [
+      '203.0.113.10',
+      '8.8.8.8',
+      '172.32.0.1',
+      '2606:4700::1111',
+      '64:ff9b::808:808',
+      '2002:808:808::1',
+    ]) {
       expect(isPrivateAddress(address), address).toBe(false);
     }
   });

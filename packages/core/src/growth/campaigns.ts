@@ -4,6 +4,9 @@ import {
   CAMPAIGN_GAP_DAYS,
   CAMPAIGN_OPT_OUT,
   costPerBooked,
+  countryProfile,
+  inQuietHours,
+  localTimeIn,
   MAX_CAMPAIGN_RECIPIENTS,
   type AudienceExclusion,
   type AudiencePreview,
@@ -19,6 +22,7 @@ import type { TenantActor } from '../identity/tenants';
 import { lockKey } from '../leads/intake';
 import type { MessagingDeps } from '../messaging/numbers';
 import { textCustomer } from '../scheduling/notify';
+import { readProfileRow } from '../setup/profile';
 
 const { campaignRecipients, campaigns, users } = schema;
 
@@ -229,6 +233,14 @@ export async function sendCampaign(
       .where(and(eq(campaigns.tenantId, actor.tenantId), eq(campaigns.id, campaignId)));
     if (!campaign) throw notFound('Campaign');
     if (campaign.status === 'sent') throw ruleViolation('This campaign was already sent');
+    // During quiet hours every message would be held back, and the campaign used up on nobody.
+    const profile = await readProfileRow(tx, actor.tenantId);
+    const { quietHours } = countryProfile(profile?.country ?? null);
+    if (profile?.timeZone && inQuietHours(localTimeIn(profile.timeZone, now).minutes, quietHours)) {
+      throw ruleViolation(
+        `Campaigns are not sent during quiet hours (${quietHours.start} to ${quietHours.end}, business time). Send it later.`,
+      );
+    }
     const eligible = (await candidates(tx, actor.tenantId, campaign.audience, now))
       .filter((candidate) => candidate.exclusion === null)
       .slice(0, MAX_CAMPAIGN_RECIPIENTS);

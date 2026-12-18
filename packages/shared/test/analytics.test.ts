@@ -125,11 +125,12 @@ describe('missed-call recovery', () => {
     expect(metric).toEqual({
       calls: 6,
       answered: 1,
-      missed: 4,
+      // The failed forward counts as missed: nobody answered and the caller is texted back.
+      missed: 5,
       replied: 2,
       recovered: 3,
       booked: 2,
-      recoveryRate: 0.75,
+      recoveryRate: 0.6,
     });
   });
 

@@ -15,6 +15,7 @@ import type { EvidenceDeps } from '../evidence/evidence';
 import { recordAudit } from '../identity/audit';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
+import { calendarSyncJob } from '../jobRegistry';
 import { lockKey } from '../leads/intake';
 
 const {
@@ -39,7 +40,7 @@ const {
   webhookEvents,
 } = schema;
 
-export type PrivacyDeps = Pick<EvidenceDeps, 'db' | 'now' | 'storage'>;
+export type PrivacyDeps = Pick<EvidenceDeps, 'db' | 'now' | 'storage' | 'jobs'>;
 
 export const DELETED_NAME = 'Deleted customer';
 export const REMOVED_TEXT = '[removed]';
@@ -111,7 +112,7 @@ export async function deleteContactData(
         postalCode: null,
         referredBy: null,
         lostReason: null,
-        utm: { source: null, medium: null, campaign: null, term: null, content: null },
+        utm: sql`jsonb_build_object('source', null, 'medium', null, 'campaign', ${leads.utm}->'campaign', 'term', null, 'content', null)`,
         referrer: null,
         landingPage: null,
         updatedAt: now,
@@ -123,9 +124,22 @@ export async function deleteContactData(
       .update(appointments)
       .set({ address: null, postalCode: null, notes: null, cancelReason: null, updatedAt: now })
       .where(mine(appointments));
-    await tx.update(quotes).set({ declineReason: null }).where(mine(quotes));
+    // Links the customer holds stop working: their quote page and any photo upload page.
+    await tx.update(quotes).set({ declineReason: null, tokenHash: null }).where(mine(quotes));
     await tx.update(reviewRequests).set({ comment: null }).where(mine(reviewRequests));
-    await tx.update(evidenceRequests).set({ note: null }).where(mine(evidenceRequests));
+    await tx
+      .update(evidenceRequests)
+      .set({ note: null, expiresAt: now })
+      .where(mine(evidenceRequests));
+    // A calendar copy of a visit carries the name and address: write it again without them.
+    const synced = await tx
+      .update(appointments)
+      .set({ syncStatus: 'pending' })
+      .where(and(mine(appointments), isNotNull(appointments.externalEventId)))
+      .returning({ id: appointments.id });
+    for (const visit of synced) {
+      await deps.jobs.enqueue(calendarSyncJob, { tenantId, appointmentId: visit.id }, { tx });
+    }
 
     const threads = await tx
       .select({ id: conversations.id })
@@ -140,6 +154,17 @@ export async function deleteContactData(
         .where(and(eq(messages.tenantId, tenantId), inArray(messages.conversationId, threadIds)))
         .returning({ id: messages.id });
       removedMessages = changed.length;
+      // Texts still waiting to go out are not sent.
+      await tx
+        .update(messages)
+        .set({ status: 'blocked', blockedReason: 'contact_deleted' })
+        .where(
+          and(
+            eq(messages.tenantId, tenantId),
+            inArray(messages.conversationId, threadIds),
+            eq(messages.status, 'queued'),
+          ),
+        );
       await tx
         .update(qualificationStates)
         .set({ postalCode: null, budget: null, answers: {}, summary: null })

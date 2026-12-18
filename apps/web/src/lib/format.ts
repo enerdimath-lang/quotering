@@ -1,3 +1,5 @@
+import { BLOCK_REASON_LABELS, type BlockReason } from '@quotering/shared';
+
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
@@ -29,4 +31,11 @@ export function describeDevice(userAgent: string | null): string {
             : null;
   if (browser && system) return `${browser} on ${system}`;
   return browser ?? system ?? userAgent.slice(0, 60);
+}
+
+/** Why a text to a customer was not sent, for a message to staff. */
+export function notSentReason(reason: string | null): string {
+  return reason && reason in BLOCK_REASON_LABELS
+    ? BLOCK_REASON_LABELS[reason as BlockReason]
+    : 'the sending rules held it back';
 }

@@ -765,7 +765,7 @@ describe('reminders', () => {
     // Due: both first reminders. The chatty customer has written since, so theirs is dropped.
     expect((await t.runJobs()).sort()).toEqual(['sent', 'sent', 'skipped']);
     expect(t.sender.to(quiet).map((message) => message.body)).toEqual([
-      `Hi, it is ${b.name}. Do you still need help? Reply here when you are ready.`,
+      `Hi, it is ${b.name}. Do you still need help? Reply here when you are ready. Reply STOP to opt out.`,
     ]);
     expect(t.sender.to(chatty)).toHaveLength(0);
 
