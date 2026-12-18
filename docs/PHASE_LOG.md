@@ -781,3 +781,78 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens.
 - **Git:** branch `feature/phase-11-growth`, commit `feat(growth): add follow-up, reviews, payments and attribution`.
 - **Next:** Phase 12, hardening and production readiness.
+
+## Phase 12: hardening and production readiness (2026-12-18)
+
+- **Outcome:** businesses have plans with features and limits that the API enforces and the screens respect; a
+  customer's personal data can be removed on request, files included; old provider records are cleaned up daily;
+  the activity log can be downloaded; people can turn on two-step sign-in with an authenticator app; the platform can
+  see every background queue, and a scraper can read metrics. A backup was taken and restored into a fresh database
+  that passed smoke checks. Operations, security and launch documents are written.
+- **Features:** AD-06, AD-07, AD-13, AD-15 and AD-16 done. AD-01, AD-05, AD-08, AD-10 and AD-17 partial (see
+  traceability notes). AD-18 unchanged (templates are versioned data; no admin screen).
+- **Decisions:**
+  - Three plans (trial, starter, pro) are data in `packages/shared/src/plans.ts`: features (assistant, campaigns,
+    integrations, payments, report downloads) and limits (people, counting open invitations; messages per calendar
+    month). The platform sets a business's plan and per-feature overrides. New businesses start on trial with every
+    feature.
+  - A route names the feature it needs beside its permission, and the access check refuses with
+    `feature_unavailable` after the permission check, so a role without the permission learns nothing about the plan.
+    API-key routes check the feature too. The assistant stays silent for a business without it. The session lists each
+    business's features so the screens hide what is left out.
+  - A business's own transaction may update its tenants row (its name), so a database trigger refuses any change to
+    the plan or overrides outside the platform scope. A refusal was proved by the tests.
+  - The monthly message allowance is a send-gate rule (`plan_limit`), so every kind of message obeys it, except the
+    confirmation of an opt-out, which is owed to the customer.
+  - Removing a customer's data replaces their name, deletes their numbers, addresses and consent answers, blanks
+    messages, notes, answers, addresses and file details, removes their files from storage, and records counts only.
+    Leads, visits, quotes and payments remain with their amounts for the business's accounts; an opt-out remains so it
+    can be honoured. One transaction: a storage failure undoes everything.
+  - Two-step sign-in is TOTP as authenticator apps expect (HMAC-SHA1, 30 seconds, six digits), written out and
+    checked against RFC 6238's test vectors. The secret is encrypted; each code works once; ten recovery codes are
+    shown once and stored as hashes. After the password, a five-minute, five-try challenge stands between the
+    password and the session. Turning it off needs the password and a code.
+  - Metrics count requests by route pattern, never by path, so no id reaches them. The endpoint exists only with
+    `METRICS_TOKEN` set and compares the token in constant time.
+  - Backups are pg_dump custom-format files. The restore check restores into a new database and checks migrations,
+    row-level security, that the application role sees nothing without a tenant, and row counts.
+  - Subscriptions are set by hand. Charging businesses for QuoteRing (for example Stripe Billing) is not built.
+- **Files:** `packages/shared/src/{plans,identity,errors,messaging}.ts`; `packages/db/src/schema/identity.ts`;
+  `packages/core/src/identity/{plans,mfa,auth,tenants,platform}.ts`, `packages/core/src/privacy/{privacy,monitoring}.ts`,
+  `packages/core/src/messaging/messages.ts`, `packages/core/src/ai/turn.ts`; `apps/api/src/routes/{operations,auth}.ts`,
+  `apps/api/src/plugins/{access,metrics}.ts`; `apps/worker/src/handlers.ts`; `apps/web/src/pages/tenant/PlanPage.tsx`,
+  `apps/web/src/pages/platform/JobsPage.tsx`, `apps/web/src/pages/TwoStepCard.tsx`,
+  `apps/web/src/pages/leads/DeleteCustomerData.tsx`, `apps/web/src/pages/auth/LoginPage.tsx`;
+  `scripts/{backup,restore-check,load-test}.ts`; `docs/{OPERATIONS,SECURITY_REVIEW,LAUNCH_CHECKLIST}.md`.
+- **Database:** migration `0010_hardening` adds `plan` and `feature_overrides` to `tenants` with the
+  `tenants_plan_guard` trigger, two-step sign-in columns on `users`, and the `mfa_challenges` and
+  `mfa_recovery_codes` tables. Applied to `quotering` and `quotering_test`.
+- **API:** `GET /api/v1/t/:tenantId/plan`, `DELETE .../contacts/:contactId`, `GET .../audit-events/export`;
+  `POST /api/v1/auth/login/mfa`, `POST /api/v1/auth/mfa/{setup,enable,disable}` (sign-in now answers with a
+  challenge when a code is needed); `PUT /api/v1/platform/tenants/:tenantId/plan`, `GET /api/v1/platform/jobs`;
+  `GET /metrics`.
+- **Jobs:** `data.retention` (daily).
+- **Configuration:** `METRICS_TOKEN`, documented in `.env.example`. Scripts: `npm run db:backup`,
+  `npm run db:restore-check`, `npx tsx scripts/load-test.ts`.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 1078 tests in 70 files passed (26 new: 15 API tests, 4 web tests, 3 TOTP tests including the RFC 6238 vectors, 4 plan rule tests), migrations in sync, API, worker and web builds succeeded. Found while finishing: a trial limit of 10 people refused invitations in three older tests and was raised to 25, a more realistic trial; the audit export test assumed the test clock, but audit events take the database's clock; byte-order marks, an untyped test helper and a script without a module marker were fixed. Not run: a live test in a browser.
+- **Other checks run:** `npm audit`: 0 critical, 0 high, 4 moderate, all in drizzle-kit's development-only esbuild
+  (recorded exception in SECURITY_REVIEW.md). Restore drill: a 6.2 MB backup of the test database restored into a
+  new database and passed every check, 10 seconds in total. Load test on the production build, locally, 20 in flight:
+  `/healthz` 3,069 requests/s (p95 14 ms); a signed-in lead list 315 requests/s (p95 103 ms); no errors.
+- **Acceptance:** a feature disabled by plan is refused by the API (403 `feature_unavailable`) and hidden on screen
+  (tested); removing a customer's data removes personal data and files (tested); a restore from backup into a fresh
+  database passes the smoke checks (run, above); no high or critical audit findings without a recorded exception;
+  the launch checklist lists every open item with an owner.
+- **Known limitations:**
+  - No billing for QuoteRing itself; plans are set through the API, with no platform screen.
+  - Feature flags are plan features with overrides. There is no general flag system for gradual roll-outs.
+  - Rate limits and the sign-in pause are per process; a shared store is needed for several API processes.
+  - No key rotation tool for `CREDENTIALS_ENCRYPTION_KEY`.
+  - Two-step sign-in is optional for everyone, including platform administrators.
+  - No distributed tracing; requests are followed by their id in the logs.
+  - The full test suite was not run against the restored database; the restore check's smoke tests were.
+  - The load test ran on a laptop, not on production-like hosting, and no targets were set.
+  - Template administration has no screen.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-12-hardening`, commit `feat(platform): add subscriptions, flags and production readiness`.
+- **Next:** Phase 13 is the future roadmap and is not built. The open launch items are in LAUNCH_CHECKLIST.md.

@@ -1,0 +1,117 @@
+# Operations
+
+How to deploy, run, back up, restore and watch QuoteRing. Written for whoever runs it; each step names the command.
+Nothing here has been run against a production environment yet: no hosting was chosen in this build. Where a step was
+run locally, the result is stated.
+
+## What runs
+
+| Process  | Command                         | Notes                                                                                                 |
+| -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| API      | `node apps/api/dist/main.js`    | Stateless. Run two or more behind a load balancer with TLS. Health: `/healthz`; readiness: `/readyz`. |
+| Worker   | `node apps/worker/dist/main.js` | Runs jobs and schedules. One is enough; more share the queue safely (pg-boss locks each job).         |
+| Web      | static files in `apps/web/dist` | Serve over HTTPS from any static host or CDN, with the API on the same site or listed in CORS.        |
+| Database | PostgreSQL 17                   | The only stateful service. Holds data, sessions and the job queue (`pgboss` schema).                  |
+| Files    | a folder, or an S3 bucket       | Photos and videos. Use S3 (`FILE_STORAGE=s3`) when more than one API process runs.                    |
+
+## Configuration
+
+Every setting is in `.env.example`, with what it does. The process refuses to start with a missing or malformed
+value and names it without printing secrets. In production these are required: `DATABASE_URL`, `WEB_ORIGIN` (https),
+`PUBLIC_API_URL` (https), `SMTP_URL`, `FILE_URL_SIGNING_KEY`; and `CREDENTIALS_ENCRYPTION_KEY` to use Google
+Calendar, Jobber, webhooks, Stripe or two-step sign-in. Keys are 32 random bytes in base64:
+
+```
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Keep secrets in the host's secret store, never in the repository. `CREDENTIALS_ENCRYPTION_KEY` cannot be changed
+without re-encrypting stored credentials (a rotation script is not built): losing it means every business reconnects
+its integrations and re-enrols two-step sign-in.
+
+## Deploying a new version
+
+1. Run `npm ci && npm run check` on the commit to deploy (CI does this on every push).
+2. Take a backup: `npm run db:backup`.
+3. Apply migrations with the privileged role: `npm run db:migrate`. It also installs new job queues and refuses to
+   finish if any tenant-owned table lacks row-level security.
+4. Start the new worker, then the new API processes; stop the old ones once `/readyz` answers 200 on the new.
+5. Publish the new web build.
+
+Migrations are written to work with the previous version still running (new columns have defaults, nothing is
+renamed in place), so step 3 can run before step 4.
+
+## Rolling back
+
+- **Code:** deploy the previous build. Every migration so far only adds tables, columns, constraints and policies, so
+  the previous code runs on the newer schema.
+- **A migration that must be undone:** there are no down-migrations. Restore the backup taken in step 2 into a new
+  database (below), point the API and worker at it, and accept the loss of writes since the backup; or write a forward
+  migration that reverses the change. Prefer the forward fix.
+
+## Backups and restore
+
+```
+npm run db:backup                       # writes backups/<database>-<time>.dump (pg_dump custom format)
+npm run db:restore-check -- <file>      # restores into <database>_restore_check, checks it, removes it
+```
+
+The restore check restores into a new database and checks that every migration is recorded, that row-level security
+is enabled and forced on every tenant-owned table, that the application role sees no business rows without a tenant,
+and that row counts of the main tables match the source. Then it drops the copy (`--keep` leaves it).
+
+**Restore drill, 2026-12-18 (local, test database):** `npm run db:backup -- --test` wrote a 6.2 MB file;
+`npm run db:restore-check -- backups/restore-drill.dump --test` restored it and passed every check in 10 seconds in
+total. The full test suite was not run against the restored copy; the checks above are the smoke test.
+
+In production: use the managed database's point-in-time recovery as the first line (it gives minutes of data loss
+instead of a day), and keep a nightly `db:backup` copied encrypted to storage in another account, kept 30 days. Run
+the restore check against the latest nightly once a week and after every PostgreSQL upgrade. Uploaded files are not in
+the database backup: turn on versioning for the S3 bucket.
+
+Backups contain every business's customer data. Store them encrypted, restrict who can read them, and delete them
+after the keeping period. A customer's data removed on request (`DELETE .../contacts/:id`) stays in older backups
+until they age out; say so in the privacy notice.
+
+## Watching it
+
+- `GET /healthz` (process up) and `GET /readyz` (database reachable) for the load balancer.
+- `GET /metrics`, Prometheus text, for a scraper that sends `Authorization: Bearer <METRICS_TOKEN>`. Without
+  `METRICS_TOKEN` the address does not exist. It holds request counts and timings by route pattern and status class,
+  jobs by queue and state, and process uptime; no tenant, user or customer data. Counters are per process.
+- Platform console → **Background jobs**: every queue with waiting, running, retrying, failed and dead jobs. A dead
+  job ran out of attempts.
+- Logs are JSON on standard output (Pino), one line per request and per job, with phone numbers, email addresses,
+  tokens, message text and query strings redacted. Ship them to the host's log store.
+- Alert on: `/readyz` failing; HTTP 5xx above 1% for 5 minutes; p95 latency above 1 second for 10 minutes; any dead
+  job; `messaging.send` waiting above 100 for 10 minutes; `events.dispatch` not completing for 10 minutes.
+
+There is no distributed tracing yet. Every request carries an id (`requestId` in errors and logs) to follow it through
+the logs.
+
+## Runbook
+
+| Symptom                                     | Look at                                                                    | Do                                                                                                                                                                                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/readyz` fails                             | Database status, connection count                                          | Restore the database's availability. The API keeps answering `/healthz` and refuses work with 503.                                                                                                                                                                     |
+| Texts not going out                         | Background jobs → `messaging.send`; message status in Calls                | `blocked` messages carry their reason (opt-out, consent, quiet hours, plan limit): nothing to fix. `unconfirmed` means the provider's answer was lost: a person checks with the customer; it is never resent automatically. Provider outage: wait; failed sends retry. |
+| Leads not reaching Jobber                   | Integrations page: waiting, failed, reason                                 | "Connection stopped working": the business connects again. Failed records: **Send again** after the cause is fixed; nothing is copied twice.                                                                                                                           |
+| Webhook receivers getting nothing           | Integrations → address → notifications                                     | Failed after six tries: fix the receiver and **Send again**. Check `events.dispatch` runs every minute.                                                                                                                                                                |
+| Stripe payments stay "waiting"              | Payment events in the database; the business's Stripe dashboard → webhooks | Signature failures mean the business's webhook secret is wrong: they enter it again. Stripe retries its notifications for three days.                                                                                                                                  |
+| A job queue keeps growing                   | Background jobs; worker logs                                               | Start another worker. Look for the job's error in the logs by its name.                                                                                                                                                                                                |
+| Someone's account is being attacked         | Activity log (`auth.login_failed`, `auth.mfa_failed`)                      | Disable the user in the platform console, which ends their sessions; ask them to reset their password and turn on two-step sign-in.                                                                                                                                    |
+| A business asks to delete a customer's data | -                                                                          | They do it themselves: lead → Customer → **Remove personal data** (owners and office managers). It is recorded in their activity log.                                                                                                                                  |
+| A business must be stopped                  | -                                                                          | Platform console → Businesses → Suspend. Their members can no longer use it; API keys stop working.                                                                                                                                                                    |
+| A plan must change                          | -                                                                          | `PUT /api/v1/platform/tenants/:id/plan` as a platform administrator (no screen yet). Recorded in the business's activity log.                                                                                                                                          |
+
+## Retention
+
+| Data                                         | Kept                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| Provider event ids (calls, texts)            | 90 days (`data.retention`, daily)                                           |
+| Events handed on to webhooks, and deliveries | 30 days after they were handed on                                           |
+| Stripe notification ids                      | 400 days                                                                    |
+| Photos and videos                            | As long as each business chooses (30 days or more), or until removed        |
+| Sessions, sign-in links and challenges       | Until they expire (`identity.purge-expired`, hourly)                        |
+| Everything else                              | Until the business removes it, or the customer's data is removed on request |
+| Activity log                                 | Indefinitely; the application cannot change or delete it                    |

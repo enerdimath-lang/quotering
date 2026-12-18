@@ -29,6 +29,7 @@ import type { DeliveryEvent, InboundMessageEvent } from '../channels/twilio';
 import { clock } from '../identity/context';
 import { aiTurnJob, sendMessageJob, SEND_RETRY_LIMIT } from '../jobRegistry';
 import { createLeadIn, lockKey, matchContact } from '../leads/intake';
+import { messagesThisMonth, readEntitlements } from '../identity/plans';
 import { parseAiSettings, readProfileRow } from '../setup/profile';
 import {
   availableChannels,
@@ -111,6 +112,17 @@ export async function sendGate(
   // Until a business goes live, nothing reaches real customers.
   if ((profile?.mode ?? 'test') !== 'live' && !settings.testRecipients.includes(input.to)) {
     return 'test_mode';
+  }
+
+  // An opt-out confirmation always goes out: it is owed to the customer whatever the plan says.
+  if (input.purpose !== 'opt_out_confirmation') {
+    const { limits } = await readEntitlements(tx, tenantId);
+    if (
+      limits.messagesPerMonth !== null &&
+      (await messagesThisMonth(tx, tenantId, input.now)) >= limits.messagesPerMonth
+    ) {
+      return 'plan_limit';
+    }
   }
 
   const channelOnNumber =

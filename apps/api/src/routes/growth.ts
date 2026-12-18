@@ -56,7 +56,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/payment-connection',
     {
-      config: { access: access.tenant('integrations:read') },
+      config: { access: access.tenant('integrations:read', 'payments') },
       schema: { params: tenantParams, response: { 200: paymentConnectionSchema } },
     },
     async (request) => getPaymentConnection(payments, requireActor(request)),
@@ -64,7 +64,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.put(
     '/payment-connection',
     {
-      config: { access: access.tenant('integrations:manage') },
+      config: { access: access.tenant('integrations:manage', 'payments') },
       schema: {
         params: tenantParams,
         body: savePaymentConnectionSchema,
@@ -76,7 +76,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.delete(
     '/payment-connection',
     {
-      config: { access: access.tenant('integrations:manage') },
+      config: { access: access.tenant('integrations:manage', 'payments') },
       schema: { params: tenantParams, response: { 200: okResponseSchema } },
     },
     async (request) => {
@@ -99,7 +99,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/payments',
     {
-      config: { access: access.tenant('quotes:write') },
+      config: { access: access.tenant('quotes:write', 'payments') },
       schema: {
         params: tenantParams,
         body: requestPaymentSchema,
@@ -141,7 +141,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/campaigns',
     {
-      config: { access: access.tenant('reports:read') },
+      config: { access: access.tenant('reports:read', 'campaigns') },
       schema: { params: tenantParams, response: { 200: campaignListSchema } },
     },
     async (request) => listCampaigns(messaging, requireActor(request)),
@@ -149,7 +149,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/campaigns/preview',
     {
-      config: { access: access.tenant('campaigns:manage') },
+      config: { access: access.tenant('campaigns:manage', 'campaigns') },
       schema: {
         params: tenantParams,
         body: z.object({ audience: campaignAudienceSchema }),
@@ -161,7 +161,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/campaigns',
     {
-      config: { access: access.tenant('campaigns:manage') },
+      config: { access: access.tenant('campaigns:manage', 'campaigns') },
       schema: {
         params: tenantParams,
         body: campaignRequestSchema,
@@ -174,7 +174,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/campaigns/:id',
     {
-      config: { access: access.tenant('reports:read') },
+      config: { access: access.tenant('reports:read', 'campaigns') },
       schema: { params: idParams, response: { 200: campaignResultsSchema } },
     },
     async (request) => getCampaignResults(messaging, requireActor(request), request.params.id),
@@ -182,7 +182,7 @@ export const growthRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/campaigns/:id/send',
     {
-      config: { access: access.tenant('campaigns:manage') },
+      config: { access: access.tenant('campaigns:manage', 'campaigns') },
       schema: { params: idParams, response: { 200: campaignResultsSchema } },
     },
     async (request) => sendCampaign(messaging, requireActor(request), request.params.id),

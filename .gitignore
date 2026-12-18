@@ -17,6 +17,7 @@ coverage/
 
 # Local data
 storage/
+backups/
 /logs/
 *.log
 

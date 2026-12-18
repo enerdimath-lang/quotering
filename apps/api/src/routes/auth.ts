@@ -2,7 +2,11 @@ import {
   acceptInvitation,
   AppError,
   changePassword,
+  completeMfaLogin,
+  disableMfa,
+  enableMfa,
   getMe,
+  startMfaSetup,
   hashToken,
   listSessions,
   login,
@@ -21,8 +25,14 @@ import {
   forgotPasswordRequestSchema,
   idSchema,
   invitationPreviewSchema,
+  loginMfaRequestSchema,
   loginRequestSchema,
+  loginResponseSchema,
   meResponseSchema,
+  mfaDisableRequestSchema,
+  mfaEnableRequestSchema,
+  mfaEnableResponseSchema,
+  mfaSetupResponseSchema,
   okResponseSchema,
   registerRequestSchema,
   resetPasswordRequestSchema,
@@ -66,6 +76,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
         name: request.body.name,
         emailVerified: false,
         isPlatformAdmin: false,
+        mfaEnabled: false,
       });
       return reply.status(201).send(me);
     },
@@ -75,7 +86,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
     '/login',
     {
       config: { access: access.public, ...strict },
-      schema: { body: loginRequestSchema, response: { 200: meResponseSchema } },
+      schema: { body: loginRequestSchema, response: { 200: loginResponseSchema } },
     },
     async (request, reply) => {
       const key = hashToken(request.body.email);
@@ -88,6 +99,9 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       try {
         const result = await login(identity, request.body, requestMeta(request));
         loginFailures.reset(key);
+        if (result.challenge !== undefined) {
+          return { mfaRequired: true as const, challenge: result.challenge };
+        }
         setSessionCookie(app, reply, result.session.token);
         return await getMe(identity, result.user);
       } catch (error) {
@@ -96,6 +110,44 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
         }
         throw error;
       }
+    },
+  );
+
+  app.post(
+    '/login/mfa',
+    {
+      config: { access: access.public, ...strict },
+      schema: { body: loginMfaRequestSchema, response: { 200: meResponseSchema } },
+    },
+    async (request, reply) => {
+      const result = await completeMfaLogin(identity, request.body, requestMeta(request));
+      setSessionCookie(app, reply, result.session.token);
+      return getMe(identity, result.user);
+    },
+  );
+
+  app.post(
+    '/mfa/setup',
+    { config: { access: access.user }, schema: { response: { 200: mfaSetupResponseSchema } } },
+    async (request) => startMfaSetup(identity, requireSession(request).user),
+  );
+  app.post(
+    '/mfa/enable',
+    {
+      config: { access: access.user, ...strict },
+      schema: { body: mfaEnableRequestSchema, response: { 200: mfaEnableResponseSchema } },
+    },
+    async (request) => enableMfa(identity, requireSession(request).user, request.body.code),
+  );
+  app.post(
+    '/mfa/disable',
+    {
+      config: { access: access.user, ...strict },
+      schema: { body: mfaDisableRequestSchema, response: { 200: okResponseSchema } },
+    },
+    async (request) => {
+      await disableMfa(identity, requireSession(request).user, request.body);
+      return { ok: true as const };
     },
   );
 

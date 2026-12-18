@@ -37,6 +37,7 @@ import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
 import { formatDateTime } from '../../lib/format';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
+import { DeleteCustomerData } from './DeleteCustomerData';
 import { EvidenceSection } from './EvidenceSection';
 import { StatusBadge } from './LeadsPage';
 
@@ -286,6 +287,7 @@ export function LeadDetailPage() {
             {contact.consents.some((c) => c.purpose === 'marketing' && c.granted) ? 'Yes' : 'No'}
           </dd>
         </dl>
+        {can(membership, 'contacts:delete') ? <DeleteCustomerData contactId={contact.id} /> : null}
       </Card>
 
       {can(membership, 'appointments:write') && lead.status !== 'lost' ? (

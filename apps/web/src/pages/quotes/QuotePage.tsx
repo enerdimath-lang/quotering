@@ -26,7 +26,7 @@ import { ApiError, apiRequest } from '../../lib/api';
 import { errorMessage } from '../../lib/forms';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
-import { can, NoAccess } from '../../lib/session';
+import { can, hasFeature, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 import { PaymentsCard } from './PaymentsCard';
 import { LinesEditor, rowsFrom, toLines, type LineRow } from './QuoteLines';
@@ -219,7 +219,9 @@ export function QuotePage() {
         </Alert>
       ) : null}
 
-      {quote.status === 'accepted' ? <PaymentsCard quoteId={quote.id} /> : null}
+      {quote.status === 'accepted' && hasFeature(membership, 'payments') ? (
+        <PaymentsCard quoteId={quote.id} />
+      ) : null}
 
       <Card title={editing ? 'Change the quote' : 'What the customer sees'}>
         {editing ? (

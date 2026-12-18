@@ -128,6 +128,12 @@ const FeedbackPage = lazy(() =>
 const PaymentDonePage = lazy(() =>
   import('./pages/public/FeedbackPage').then((m) => ({ default: m.PaymentDonePage })),
 );
+const PlanPage = lazy(() =>
+  import('./pages/tenant/PlanPage').then((m) => ({ default: m.PlanPage })),
+);
+const JobsPage = lazy(() =>
+  import('./pages/platform/JobsPage').then((m) => ({ default: m.JobsPage })),
+);
 const QuoteViewPage = lazy(() =>
   import('./pages/public/QuoteViewPage').then((m) => ({ default: m.QuoteViewPage })),
 );
@@ -239,6 +245,7 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="campaigns/new" element={<NewCampaignPage />} />
               <Route path="campaigns/:campaignId" element={<CampaignPage />} />
               <Route path="reviews" element={<ReviewsPage />} />
+              <Route path="plan" element={<PlanPage />} />
               <Route path="calls" element={<CallsPage />} />
               <Route path="phone" element={<PhonePage />} />
               <Route path="team" element={<TeamPage />} />
@@ -257,6 +264,7 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="platform/tenants" element={<PlatformTenantsPage />} />
               <Route path="platform/users" element={<PlatformUsersPage />} />
               <Route path="system" element={<SystemStatusPage />} />
+              <Route path="platform/jobs" element={<JobsPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

@@ -21,7 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { formatMoney } from '../../lib/money';
-import { can, NoAccess } from '../../lib/session';
+import { can, hasFeature, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 
 const PERIODS = [
@@ -311,7 +311,7 @@ export function ReportsPage() {
         <Summary summary={summary.data} />
       )}
 
-      {can(membership, 'reports:export') ? (
+      {can(membership, 'reports:export') && hasFeature(membership, 'reports_export') ? (
         <Card title="Take the data with you">
           <div className="qr-stack">
             <p className="qr-muted">
@@ -339,7 +339,11 @@ export function ReportsPage() {
           </div>
         </Card>
       ) : (
-        <Alert tone="info">Your role can read reports but cannot download them.</Alert>
+        <Alert tone="info">
+          {can(membership, 'reports:export')
+            ? 'Downloads are not part of this business’s plan.'
+            : 'Your role can read reports but cannot download them.'}
+        </Alert>
       )}
     </div>
   );

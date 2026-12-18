@@ -39,7 +39,7 @@ import { z } from 'zod';
 import { apiRequest } from '../../lib/api';
 import { errorMessage } from '../../lib/forms';
 import { formatDateTime } from '../../lib/format';
-import { can, NoAccess } from '../../lib/session';
+import { can, hasFeature, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 import { StripeCard } from './StripeCard';
 
@@ -559,7 +559,7 @@ export function IntegrationsPage() {
           <Connection key={connection.provider} connection={connection} />
         ))
       )}
-      <StripeCard />
+      {hasFeature(membership, 'payments') ? <StripeCard /> : null}
       <Webhooks />
       <ApiKeys />
     </div>

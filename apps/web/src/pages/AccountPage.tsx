@@ -17,6 +17,7 @@ import { apiRequest } from '../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../lib/forms';
 import { describeDevice, formatDateTime } from '../lib/format';
 import { useSession } from '../lib/session';
+import { TwoStepCard } from './TwoStepCard';
 
 export function AccountPage() {
   const { me } = useSession();
@@ -105,6 +106,8 @@ export function AccountPage() {
           </div>
         </form>
       </Card>
+
+      <TwoStepCard enabled={me.user.mfaEnabled === true} />
 
       <Card title="Where you are signed in">
         {sessions.isPending ? (

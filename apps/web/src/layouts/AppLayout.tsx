@@ -2,6 +2,7 @@ import {
   okResponseSchema,
   ROLE_LABELS,
   roleHasPermission,
+  type Feature,
   type MembershipSummary,
   type MeResponse,
 } from '@quotering/shared';
@@ -37,6 +38,9 @@ export function buildNavigation(
   if (membership && membership.tenantStatus === 'active') {
     const base = `/t/${membership.tenantId}`;
     const items: NavItem[] = [{ to: base, label: 'Overview', end: true }];
+    // What the plan includes. A session without the list predates plans and allows everything.
+    const included = (feature: Feature) =>
+      membership.features === undefined || membership.features.includes(feature);
     if (roleHasPermission(membership.role, 'leads:read')) {
       items.push({ to: `${base}/leads`, label: 'Leads' });
     }
@@ -52,7 +56,7 @@ export function buildNavigation(
     if (roleHasPermission(membership.role, 'reports:read')) {
       items.push({ to: `${base}/reports`, label: 'Reports' });
     }
-    if (roleHasPermission(membership.role, 'reports:read')) {
+    if (roleHasPermission(membership.role, 'reports:read') && included('campaigns')) {
       items.push({ to: `${base}/campaigns`, label: 'Campaigns' });
     }
     if (roleHasPermission(membership.role, 'calls:read')) {
@@ -66,6 +70,9 @@ export function buildNavigation(
     }
     if (roleHasPermission(membership.role, 'tenant:update')) {
       items.push({ to: `${base}/settings`, label: 'Business details' });
+    }
+    if (roleHasPermission(membership.role, 'settings:read')) {
+      items.push({ to: `${base}/plan`, label: 'Plan and usage' });
     }
     if (roleHasPermission(membership.role, 'audit:read')) {
       items.push({ to: `${base}/audit`, label: 'Activity log' });
@@ -99,7 +106,7 @@ export function buildNavigation(
       );
       if (has('members:read')) setup.push({ to: `${base}/skills`, label: 'Team skills' });
     }
-    if (has('integrations:read')) {
+    if (has('integrations:read') && included('integrations')) {
       setup.push({ to: `${base}/integrations`, label: 'Integrations' });
     }
     if (setup.length > 0) sections.push({ title: 'Setup', items: setup });
@@ -111,6 +118,7 @@ export function buildNavigation(
         { to: '/platform/tenants', label: 'Businesses' },
         { to: '/platform/users', label: 'Users' },
         { to: '/system', label: 'System status' },
+        { to: '/platform/jobs', label: 'Background jobs' },
       ],
     });
   }

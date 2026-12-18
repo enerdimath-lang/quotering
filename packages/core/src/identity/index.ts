@@ -6,3 +6,5 @@ export * from './passwords';
 export * as platform from './platform';
 export * from './tenants';
 export * from './tokens';
+export * from './plans';
+export * from './mfa';

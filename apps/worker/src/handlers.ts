@@ -2,6 +2,8 @@ import {
   aiTurnJob,
   deliverWebhook,
   reviewRequestJob,
+  retentionJob,
+  runRetention,
   sendReviewRequest,
   dispatchOutboundEvents,
   eventsDispatchJob,
@@ -178,6 +180,11 @@ export async function registerHandlers({
     logger.info({ appointmentId: data.appointmentId, outcome }, 'Review request handled');
   });
 
+  await jobs.work(retentionJob, async () => {
+    const removed = await runRetention({ db, ...(messaging.now ? { now: messaging.now } : {}) });
+    logger.info(removed, 'Old provider records removed');
+  });
+
   await jobs.work(followUpJob, async (data) => {
     const outcome = await runFollowUp(assistant, data);
     logger.info({ conversationId: data.conversationId, outcome }, 'Follow-up handled');
@@ -190,4 +197,5 @@ export async function registerSchedules(jobs: JobQueue): Promise<void> {
   await jobs.schedule(calendarReconcileJob, '*/10 * * * *', {});
   await jobs.schedule(evidencePurgeJob, '41 3 * * *', {});
   await jobs.schedule(eventsDispatchJob, '* * * * *', {});
+  await jobs.schedule(retentionJob, '23 4 * * *', {});
 }

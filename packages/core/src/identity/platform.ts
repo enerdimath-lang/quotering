@@ -83,6 +83,7 @@ export async function listTenants(
       status: tenant.status as PlatformTenant['status'],
       suspendedReason: tenant.suspendedReason,
       memberCount,
+      plan: tenant.plan,
       createdAt: tenant.createdAt.toISOString(),
     })),
     nextCursor:

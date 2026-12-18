@@ -28,8 +28,17 @@ import {
   type TenantRole,
 } from '@quotering/shared';
 import { z } from 'zod';
-import { AppError, badRequest, conflict, forbidden, notFound, unauthenticated } from '../errors';
+import {
+  AppError,
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+  ruleViolation,
+  unauthenticated,
+} from '../errors';
 import { recordAudit } from './audit';
+import { readEntitlements, seatsInUse } from './plans';
 import { uniqueViolation, type AuthenticatedUser, type NewSession } from './auth';
 import {
   clock,
@@ -320,6 +329,17 @@ export async function createInvitation(
           sql`${invitations.expiresAt} <= ${now}`,
         ),
       );
+
+    // Seats are counted under a lock, so two invitations at once cannot pass the limit together.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`seats:${actor.tenantId}`}, 0))`,
+    );
+    const { limits } = await readEntitlements(tx, actor.tenantId);
+    if ((await seatsInUse(tx, actor.tenantId, now)) >= limits.members) {
+      throw ruleViolation(
+        `This plan allows ${limits.members} people, counting open invitations. Remove someone or revoke an invitation first.`,
+      );
+    }
 
     try {
       // A savepoint, so a duplicate does not abort the surrounding transaction.

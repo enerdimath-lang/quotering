@@ -20,6 +20,12 @@ Built in phases. See [docs/PHASE_LOG.md](docs/PHASE_LOG.md) for what is finished
 | [docs/adr/](docs/adr/)                                           | Architecture decision records                                               |
 | [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) | Phase scope and acceptance criteria                                         |
 | [docs/FEATURE_TRACEABILITY.md](docs/FEATURE_TRACEABILITY.md)     | Every feature ID, its phase, status and test                                |
+| [docs/COMPLIANCE_NOTES.md](docs/COMPLIANCE_NOTES.md)             | What the product enforces before it sends a message, and payments           |
+| [docs/METRICS.md](docs/METRICS.md)                               | The definition of every figure in reports                                   |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)                     | Jobber, Stripe, webhooks and the public API                                 |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md)                         | Deploying, rolling back, backups and restore, monitoring, runbook           |
+| [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)               | Security controls, dependency audit, load test, open findings               |
+| [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)             | What is done and what is open before launch, with owners                    |
 
 ## Reference folders
 

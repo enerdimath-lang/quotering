@@ -8,7 +8,7 @@ import {
   type ChannelSender,
   type MessagingDeps,
   type AppConfig,
-  type IdentityDeps,
+  type MfaDeps,
   type JobQueue,
   type Logger,
   type Mailer,
@@ -54,6 +54,8 @@ import { publicRoutes } from './routes/public';
 import { evidencePublicRoutes, evidenceRoutes, fileRoutes } from './routes/evidence';
 import { pricingRoutes, quotePublicRoutes } from './routes/pricing';
 import { reportRoutes } from './routes/reports';
+import { metricsRoutes, operationsRoutes, platformOperationsRoutes } from './routes/operations';
+import { MetricsRegistry, registerMetrics } from './plugins/metrics';
 import { feedbackPublicRoutes, growthRoutes, stripeWebhookRoutes } from './routes/growth';
 import {
   integrationCallbackRoutes,
@@ -97,7 +99,7 @@ export interface AppDependencies {
 declare module 'fastify' {
   interface FastifyInstance {
     deps: AppDependencies;
-    identity: IdentityDeps;
+    identity: MfaDeps;
     messaging: MessagingDeps;
     scheduling: SchedulingDeps;
     pricing: QuoteDeps;
@@ -142,6 +144,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     mailer: deps.mailer,
     logger: deps.logger,
     webOrigin: config.WEB_ORIGIN,
+    secretsKey: createIntegrations(config).credentialsKey,
     ...(deps.now ? { now: deps.now } : {}),
   });
 
@@ -195,6 +198,8 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   app.decorate('reviews', { ...app.messaging, webOrigin: config.WEB_ORIGIN });
 
   registerErrorHandling(app);
+  const metrics = new MetricsRegistry();
+  registerMetrics(app, metrics);
 
   await app.register(helmet, {
     // The API returns JSON only. The web app sets its own content security policy.
@@ -241,6 +246,9 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(reportRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(integrationRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(growthRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(operationsRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(platformOperationsRoutes, { prefix: '/api/v1/platform' });
+  await app.register(metricsRoutes(metrics));
   await app.register(feedbackPublicRoutes, { prefix: '/api/v1/public' });
   await app.register(stripeWebhookRoutes);
   await app.register(integrationCallbackRoutes, { prefix: '/api/v1/integrations' });

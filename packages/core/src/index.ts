@@ -17,3 +17,4 @@ export * from './evidence/index';
 export * from './analytics/index';
 export * from './integrations/index';
 export * from './growth/index';
+export * from './privacy/index';

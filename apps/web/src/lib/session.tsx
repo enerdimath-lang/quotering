@@ -1,6 +1,7 @@
 import {
   meResponseSchema,
   roleHasPermission,
+  type Feature,
   type MembershipSummary,
   type MeResponse,
   type Permission,
@@ -93,6 +94,11 @@ export function useTenant(): TenantContext {
 
 export function can(membership: MembershipSummary, permission: Permission): boolean {
   return roleHasPermission(membership.role, permission);
+}
+
+/** Whether the business's plan includes a feature. An older session without the list allows all. */
+export function hasFeature(membership: MembershipSummary, feature: Feature): boolean {
+  return membership.features === undefined || membership.features.includes(feature);
 }
 
 export function PlatformGate() {

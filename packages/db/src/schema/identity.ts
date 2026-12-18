@@ -4,6 +4,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgPolicy,
   pgTable,
@@ -13,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { FeatureOverrides, Plan } from '@quotering/shared';
 import { TENANT_ROLES, type TenantRole } from '@quotering/shared';
 import {
   appRole,
@@ -46,6 +48,13 @@ export const users = pgTable(
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
     status: text('status').notNull().default('active'),
+    /** The authenticator app's shared secret, encrypted. Set once two-step sign-in is on. */
+    totpSecret: text('totp_secret'),
+    /** A secret being set up, encrypted, until the first code proves the app has it. */
+    totpPendingSecret: text('totp_pending_secret'),
+    totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
+    /** The last time step a code was accepted for, so a code works once. */
+    totpLastStep: integer('totp_last_step'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -53,7 +62,42 @@ export const users = pgTable(
     uniqueIndex('users_email_unique').on(t.email),
     check('users_email_lowercase', sql`${t.email} = lower(${t.email})`),
     check('users_status_valid', sql`${t.status} in ('active', 'disabled')`),
+    check('users_totp_complete', sql`(${t.totpSecret} is null) = (${t.totpEnabledAt} is null)`),
   ],
+);
+
+/**
+ * The second step of a sign-in with an authenticator app. The password was right; a code is still
+ * needed. Only the hash of the value the browser holds is stored, and it works for five minutes.
+ */
+export const mfaChallenges = pgTable(
+  'mfa_challenges',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('mfa_challenges_token_unique').on(t.tokenHash)],
+);
+
+/** One-time codes for signing in without the authenticator app. Stored as hashes. */
+export const mfaRecoveryCodes = pgTable(
+  'mfa_recovery_codes',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('mfa_recovery_codes_unique').on(t.userId, t.codeHash)],
 );
 
 /** A signed-in browser. Only the SHA-256 hash of the cookie value is stored. */
@@ -112,11 +156,15 @@ export const tenants = pgTable(
     slug: text('slug').notNull(),
     status: text('status').notNull().default('active'),
     suspendedReason: text('suspended_reason'),
+    /** Set by the platform only; a trigger refuses any other change. */
+    plan: text('plan').$type<Plan>().notNull().default('trial'),
+    featureOverrides: jsonb('feature_overrides').$type<FeatureOverrides>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex('tenants_slug_unique').on(t.slug),
+    check('tenants_plan_valid', sql`${t.plan} in ('trial', 'starter', 'pro')`),
     check('tenants_slug_format', sql`${t.slug} ~ '^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$'`),
     check('tenants_status_valid', sql`${t.status} in ('active', 'suspended')`),
     pgPolicy('tenant_self', {

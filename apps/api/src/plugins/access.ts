@@ -4,6 +4,7 @@ import {
   assertPermission,
   forbidden,
   notFound,
+  assertFeature,
   resolveApiKey,
   resolveSession,
   type ApiKeyActor,
@@ -13,7 +14,7 @@ import {
   type TenantActor,
 } from '@quotering/core';
 import { isUuid } from '@quotering/db';
-import type { ApiKeyScope, Permission } from '@quotering/shared';
+import type { ApiKeyScope, Feature, Permission } from '@quotering/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app';
 
@@ -24,17 +25,20 @@ import type { App } from '../app';
 export type Access =
   | { kind: 'public' }
   | { kind: 'user' }
-  | { kind: 'tenant'; permission: Permission }
+  /** A member with this permission, in a business whose plan includes the named feature. */
+  | { kind: 'tenant'; permission: Permission; feature?: Feature }
   | { kind: 'platform' }
   /** A business's own system, with a key that has this scope. No session, no CSRF header. */
-  | { kind: 'apiKey'; scope: ApiKeyScope };
+  | { kind: 'apiKey'; scope: ApiKeyScope; feature?: Feature };
 
 export const access = {
   public: { kind: 'public' } as const,
   user: { kind: 'user' } as const,
   platform: { kind: 'platform' } as const,
-  tenant: (permission: Permission) => ({ kind: 'tenant', permission }) as const,
-  apiKey: (scope: ApiKeyScope) => ({ kind: 'apiKey', scope }) as const,
+  tenant: (permission: Permission, feature?: Feature) =>
+    (feature ? { kind: 'tenant', permission, feature } : { kind: 'tenant', permission }) as Access,
+  apiKey: (scope: ApiKeyScope, feature?: Feature) =>
+    (feature ? { kind: 'apiKey', scope, feature } : { kind: 'apiKey', scope }) as Access,
 };
 
 declare module 'fastify' {
@@ -128,6 +132,7 @@ export function registerAccessControl(app: App): void {
       if (!apiActor.scopes.includes(rule.scope)) {
         throw forbidden('This key is not allowed to do this');
       }
+      if (rule.feature) await assertFeature(app.identity, apiActor.tenantId, rule.feature);
       request.apiActor = apiActor;
       return;
     }
@@ -158,6 +163,8 @@ export function registerAccessControl(app: App): void {
       if (!isUuid(tenantId)) throw notFound('Business');
       const actor = await resolveTenantAccess(app.identity, session.user, tenantId);
       assertPermission(actor, rule.permission);
+      // The plan is checked after the permission, so a refused caller learns nothing about it.
+      if (rule.feature) await assertFeature(app.identity, tenantId, rule.feature);
       request.actor = actor;
     }
   });
