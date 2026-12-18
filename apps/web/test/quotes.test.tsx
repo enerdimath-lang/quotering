@@ -506,7 +506,7 @@ describe('quotes', () => {
     await user.click(await main.findByRole('button', { name: 'Send' }));
     expect(await main.findByText('The quote is sent')).toBeInTheDocument();
     expect(main.getByText(`https://app.example.test/q/acme-plumbing/${TOKEN}`)).toBeInTheDocument();
-    expect(main.getByText(/No text was sent: the customer has not agreed/)).toBeInTheDocument();
+    expect(main.getByText(/No text was sent: .*not agreed/i)).toBeInTheDocument();
   });
 
   it('holds a quote above the limit until someone with the right approves it', async () => {

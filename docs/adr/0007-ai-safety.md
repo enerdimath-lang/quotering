@@ -29,7 +29,7 @@ Status: accepted (2026-12-09)
 
 ## Reasons
 
-the earlier platform ran two parallel LLM stacks with hard-coded model ids, no timeouts, markers in chat text that users could forge,
+The reference platform ran two parallel LLM stacks with hard-coded model ids, no timeouts, markers in chat text that users could forge,
 and a vector store shared across tenants. Each rule above removes one of those failure modes.
 
 ## Tests required

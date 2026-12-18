@@ -20,12 +20,12 @@ Status: accepted (2026-12-09)
 
 ## Reasons
 
-- the earlier platform kept a 7-day JWT in `localStorage` with no revocation, which exposes the token to any script injection and makes
+- The reference platform kept a 7-day JWT in `localStorage` with no revocation, which exposes the token to any script injection and makes
   sign-out cosmetic. A server-side session can be revoked immediately and is not readable by page scripts.
 - The API and the web app are first-party, so a JWT's main benefit (stateless verification by other services) is not
   needed. One indexed lookup per request is cheap.
 
 ## Later
 
-Two-factor authentication (TOTP with recovery codes, following the earlier platform's good design) and single sign-on are planned for
+Two-factor authentication (TOTP with recovery codes, following the reference platform's good design) and single sign-on are planned for
 Phase 12. The session model already supports a "second factor pending" state.

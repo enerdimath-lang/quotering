@@ -226,6 +226,9 @@ export async function disableMfa(
 
 const CHALLENGE_MS = 5 * 60_000;
 const CHALLENGE_TRIES = 5;
+/** Wrong codes in a row, across challenges, before the second step is locked for a while. */
+export const MFA_USER_TRIES = 10;
+export const MFA_LOCK_MS = 15 * 60_000;
 
 export async function createMfaChallenge(tx: Tx, userId: string, now: Date): Promise<string> {
   // Older challenges of the same person stop working.
@@ -243,7 +246,9 @@ export async function createMfaChallenge(tx: Tx, userId: string, now: Date): Pro
 
 /**
  * Checks the code for a sign-in whose password was right. Five wrong codes end the challenge; a
- * new sign-in starts over from the password.
+ * new sign-in starts over from the password. Wrong codes are also counted per person across
+ * challenges: after ten in a row no code is accepted for 15 minutes, so knowing the password does
+ * not allow unlimited guessing.
  */
 export async function verifyMfaChallenge(
   deps: MfaDeps,
@@ -264,9 +269,29 @@ export async function verifyMfaChallenge(
       await tx.delete(mfaChallenges).where(eq(mfaChallenges.id, challenge.id));
       return { error: 'expired' } as const;
     }
+    if (row.mfaLockedUntil && row.mfaLockedUntil > now) return { error: 'locked' } as const;
     const method = await spendCode(deps, tx, row, input.code, now);
     if (!method) {
       const attempts = challenge.attempts + 1;
+      const failures = row.mfaFailures + 1;
+      const locked = failures >= MFA_USER_TRIES;
+      await tx
+        .update(users)
+        .set({
+          mfaFailures: locked ? 0 : failures,
+          mfaLockedUntil: locked ? new Date(now.getTime() + MFA_LOCK_MS) : row.mfaLockedUntil,
+        })
+        .where(eq(users.id, row.id));
+      if (locked) {
+        await tx.delete(mfaChallenges).where(eq(mfaChallenges.userId, row.id));
+        await recordAudit(tx, {
+          actorUserId: row.id,
+          action: 'auth.mfa_locked',
+          ipPrefix: ipPrefix(meta.ip),
+          metadata: { minutes: MFA_LOCK_MS / 60_000 },
+        });
+        return { error: 'locked' } as const;
+      }
       if (attempts >= CHALLENGE_TRIES) {
         await tx.delete(mfaChallenges).where(eq(mfaChallenges.id, challenge.id));
       } else {
@@ -281,13 +306,19 @@ export async function verifyMfaChallenge(
       return { error: 'wrong' } as const;
     }
     await tx.delete(mfaChallenges).where(eq(mfaChallenges.id, challenge.id));
+    await tx
+      .update(users)
+      .set({ mfaFailures: 0, mfaLockedUntil: null })
+      .where(eq(users.id, row.id));
     return { userId: row.id, method } as const;
   });
   if (outcome.error !== undefined) {
     throw unauthenticated(
       outcome.error === 'expired'
         ? 'This sign-in has expired. Enter your password again.'
-        : 'That code is not right',
+        : outcome.error === 'locked'
+          ? 'Too many wrong codes. Wait 15 minutes, then sign in again.'
+          : 'That code is not right',
     );
   }
   return outcome;

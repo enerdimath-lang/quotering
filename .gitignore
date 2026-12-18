@@ -1,6 +1,6 @@
 # Reference codebases (the earlier no-code platform). Read-only context, never part of this repo.
-/nocode-backend/
-/nocode-frontend/
+/nocode-backend-*/
+/nocode-frontend-*/
 
 # Dependencies and build output
 node_modules/

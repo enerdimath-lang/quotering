@@ -11,6 +11,7 @@ import {
   type ReviewReason,
   type Service,
   type ServiceQuestion,
+  OPT_OUT_FOOTER,
 } from '@quotering/shared';
 import { sendInConversation, type ConversationRow } from '../conversations/outbound';
 import { clock } from '../identity/context';
@@ -821,9 +822,10 @@ export async function runFollowUp(
       tenantId,
       conversation,
       {
-        body: fixedMessage(languageOf(state, settings), 'followUp', {
+        // An automated message to someone who wrote first: it says how to stop them.
+        body: `${fixedMessage(languageOf(state, settings), 'followUp', {
           business: tenant?.name ?? 'us',
-        }),
+        })} ${OPT_OUT_FOOTER}`,
         purpose: 'follow_up',
         author: 'system',
         idempotencyKey: `follow-up:${conversationId}`,

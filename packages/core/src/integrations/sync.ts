@@ -19,6 +19,8 @@ import type { TenantActor } from '../identity/tenants';
 import { eventsDispatchJob, integrationSyncJob, webhookDeliverJob } from '../jobRegistry';
 import { accessTokenFor, isConnected, markBroken, type IntegrationDeps } from './connections';
 import { CrmError } from './crm';
+import { lockKey } from '../leads/intake';
+import { integrationsAllowed } from './events';
 import { webhookPayload } from './webhooks';
 
 const {
@@ -72,6 +74,7 @@ export async function dispatchOutboundEvents(
         )
         .returning();
       if (!claimed) return 0;
+      if (!(await integrationsAllowed(tx, event.tenantId))) return 1;
 
       const endpoints = await tx
         .select({ id: webhookEndpoints.id, events: webhookEndpoints.events })
@@ -172,6 +175,9 @@ export async function runIntegrationSync(
       .where(and(eq(syncRecords.tenantId, tenantId), eq(syncRecords.id, syncRecordId)))
       .limit(1);
     if (!record || record.status !== 'pending' || record.entity !== 'lead') return null;
+    if (!(await integrationsAllowed(tx, tenantId))) {
+      return { record, lead: null, blocked: true, identities: [] };
+    }
     const [lead] = await tx
       .select({
         id: leads.id,
@@ -198,10 +204,10 @@ export async function runIntegrationSync(
             ),
           )
       : [];
-    return { record, lead: lead ?? null, identities };
+    return { record, lead: lead ?? null, blocked: false, identities };
   });
   if (!loaded) return 'skipped';
-  const { record, lead, identities } = loaded;
+  const { record, lead, blocked, identities } = loaded;
 
   const save = (values: Partial<typeof syncRecords.$inferInsert>) =>
     withTenant(deps.db, tenantId, (tx) =>
@@ -213,6 +219,10 @@ export async function runIntegrationSync(
   const fail = (reason: string) =>
     save({ status: 'failed', attempts: record.attempts + 1, lastError: reason });
 
+  if (blocked) {
+    await fail('The business is suspended or its plan does not include integrations');
+    return 'failed';
+  }
   if (!lead) {
     await fail('The lead no longer exists');
     return 'failed';
@@ -229,8 +239,12 @@ export async function runIntegrationSync(
   try {
     const accessToken = await accessTokenFor(deps, tenantId, record.provider);
 
-    // The customer first. Its own record holds the client id, shared by all its leads.
-    const contactRecord = await withTenant(deps.db, tenantId, async (tx) => {
+    // The customer first. Its own record holds the client id, shared by all its leads. Finding
+    // the record, creating the client and storing its id happen under one lock per customer, so two
+    // leads of the same customer copied at once cannot create two clients.
+    const { firstName, lastName } = splitName(lead.contactName);
+    const clientId = await withTenant(deps.db, tenantId, async (tx) => {
+      await lockKey(tx, `crm-contact:${tenantId}:${record.provider}:${lead.contactId}`);
       await tx
         .insert(syncRecords)
         .values({
@@ -243,7 +257,7 @@ export async function runIntegrationSync(
           updatedAt: now,
         })
         .onConflictDoNothing();
-      const [row] = await tx
+      const [contactRecord] = await tx
         .select()
         .from(syncRecords)
         .where(
@@ -254,33 +268,29 @@ export async function runIntegrationSync(
             eq(syncRecords.entityId, lead.contactId),
           ),
         );
-      if (!row) throw new Error('The customer record was not stored');
-      return row;
-    });
-    const { firstName, lastName } = splitName(lead.contactName);
-    const clientId = await crm.upsertClient(
-      accessToken,
-      {
-        firstName,
-        lastName,
-        phone: identities.find((identity) => identity.kind === 'phone')?.value ?? null,
-        email: identities.find((identity) => identity.kind === 'email')?.value ?? null,
-      },
-      contactRecord.externalId,
-    );
-    await withTenant(deps.db, tenantId, (tx) =>
-      tx
+      if (!contactRecord) throw new Error('The customer record was not stored');
+      const id = await crm.upsertClient(
+        accessToken,
+        {
+          firstName,
+          lastName,
+          phone: identities.find((identity) => identity.kind === 'phone')?.value ?? null,
+          email: identities.find((identity) => identity.kind === 'email')?.value ?? null,
+        },
+        contactRecord.externalId,
+      );
+      await tx
         .update(syncRecords)
         .set({
-          externalId: clientId,
+          externalId: id,
           status: 'synced',
           attempts: contactRecord.attempts + 1,
           lastError: null,
           updatedAt: now,
         })
-        .where(and(eq(syncRecords.tenantId, tenantId), eq(syncRecords.id, contactRecord.id))),
-    );
-
+        .where(and(eq(syncRecords.tenantId, tenantId), eq(syncRecords.id, contactRecord.id)));
+      return id;
+    });
     const details = [lead.message, lead.postalCode ? `Postal code: ${lead.postalCode}` : null]
       .filter(Boolean)
       .join('\n\n');

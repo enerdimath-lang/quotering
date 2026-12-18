@@ -27,12 +27,12 @@ import {
   TextAreaField,
 } from '@quotering/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { z } from 'zod';
 import { ApiError, apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, notSentReason } from '../../lib/format';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 
@@ -105,6 +105,7 @@ export function ConversationPage() {
       }),
     onSuccess: settle,
   });
+  const [heldBack, setHeldBack] = useState<string | null>(null);
   const reply = useMutation({
     mutationFn: (body: string) =>
       apiRequest(`${path}/messages`, {
@@ -114,6 +115,9 @@ export function ConversationPage() {
       }),
     onSuccess: (data) => {
       composer.current?.reset();
+      // A reply the sending rules held back is said out loud, not only shown in the thread.
+      const mine = data.messages.filter((message) => message.author === 'staff').at(-1);
+      setHeldBack(mine?.status === 'blocked' ? notSentReason(mine.blockedReason) : null);
       return settle(data);
     },
   });
@@ -185,13 +189,18 @@ export function ConversationPage() {
         </Alert>
       ) : null}
       {change.isError ? <Alert tone="danger">{errorMessage(change.error)}</Alert> : null}
+      {heldBack ? (
+        <Alert tone="warning" title="Your reply was not sent">
+          {heldBack}.
+        </Alert>
+      ) : null}
 
       <Card title="Messages">
         <div className="qr-stack">
           {messages.length === 0 ? (
             <p className="qr-muted">No messages yet.</p>
           ) : (
-            <ol className="qr-thread" aria-label="Messages, oldest first">
+            <ol className="qr-thread" aria-label="Messages, oldest first" aria-live="polite">
               {messages.map((message) => {
                 const delivery = describeDelivery(message);
                 const problem = ['blocked', 'failed', 'unconfirmed'].includes(message.status);

@@ -83,7 +83,8 @@ export interface MissedCallMetric {
 }
 
 export function missedCallMetric(calls: readonly CallFact[]): MissedCallMetric {
-  const missed = calls.filter((call) => call.status === 'missed');
+  // A forwarded call that failed reached nobody, and is texted back like a missed one.
+  const missed = calls.filter((call) => call.status === 'missed' || call.status === 'failed');
   const recovered = missed.filter((call) => call.customerResponded || call.booked).length;
   return {
     calls: calls.length,

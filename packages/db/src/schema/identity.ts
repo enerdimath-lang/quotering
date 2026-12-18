@@ -55,6 +55,10 @@ export const users = pgTable(
     totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
     /** The last time step a code was accepted for, so a code works once. */
     totpLastStep: integer('totp_last_step'),
+    /** Wrong second-step codes in a row, across all sign-in attempts. */
+    mfaFailures: integer('mfa_failures').notNull().default(0),
+    /** Until then, no second-step code is accepted at all. */
+    mfaLockedUntil: timestamp('mfa_locked_until', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

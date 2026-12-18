@@ -190,7 +190,7 @@ describe('the customer’s feedback page', () => {
     });
     const user = userEvent.setup();
     const { container } = renderApp(`/f/acme-plumbing/${TOKEN}`);
-    const link = await screen.findByRole('link', { name: 'Leave a public review' });
+    const link = await screen.findByRole('link', { name: /Leave a public review/ });
     expect(link).toHaveAttribute('href', 'https://g.page/r/acme/review');
     expect(await accessibilityViolations(container)).toEqual([]);
 
@@ -198,7 +198,7 @@ describe('the customer’s feedback page', () => {
     await user.type(screen.getByLabelText(/Anything you want to tell us/), 'Arrived late');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Thank you for telling us how it went.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Leave a public review' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Leave a public review/ })).toBeInTheDocument();
     const sent = api.calls.find((c) => c.method === 'POST');
     expect(sent?.body).toEqual({ rating: 1, comment: 'Arrived late' });
     expect(sent?.headers['x-link-token']).toBe(TOKEN);

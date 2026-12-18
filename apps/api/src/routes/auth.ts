@@ -98,10 +98,11 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       }
       try {
         const result = await login(identity, request.body, requestMeta(request));
-        loginFailures.reset(key);
+        // With two-step sign-in the throttle is cleared only once the code also passes.
         if (result.challenge !== undefined) {
           return { mfaRequired: true as const, challenge: result.challenge };
         }
+        loginFailures.reset(key);
         setSessionCookie(app, reply, result.session.token);
         return await getMe(identity, result.user);
       } catch (error) {
@@ -121,6 +122,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const result = await completeMfaLogin(identity, request.body, requestMeta(request));
+      loginFailures.reset(hashToken(result.user.email));
       setSessionCookie(app, reply, result.session.token);
       return getMe(identity, result.user);
     },

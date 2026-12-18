@@ -28,7 +28,7 @@ small dedicated tables or `SECURITY DEFINER` functions that return only the tena
 
 ## Reasons
 
-- the earlier platform's main tenancy defect was a missing check in one middleware. With row-level security, a forgotten filter returns
+- The reference platform's main tenancy defect was a missing check in one middleware. With row-level security, a forgotten filter returns
   an empty result.
 - Schema-per-tenant or database-per-tenant makes migrations and pooling expensive at the number of small businesses
   this product targets. It can still be offered later to a large customer because access goes through one function.

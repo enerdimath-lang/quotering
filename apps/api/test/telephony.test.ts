@@ -601,6 +601,22 @@ describe('messages from customers', () => {
     expect(lifted.statusCode).toBe(409);
   });
 
+  it('makes a manual opt-out the customer’s own when they send STOP, so staff cannot lift it', async () => {
+    const b = await business();
+    const from = newPhone();
+    expect(
+      (await send('POST', b, '/suppressions', { channel: 'sms', address: from })).statusCode,
+    ).toBe(201);
+    await text(b, from, 'STOP');
+    expect(await t.runJobs()).toEqual(['sent']);
+    expect(t.sender.to(from).at(-1)?.body).toContain('You will not receive more messages');
+    const list = (await get(b, '/suppressions')).json<{
+      items: Array<{ id: string; reason: string }>;
+    }>().items;
+    expect(list).toEqual([expect.objectContaining({ reason: 'stop_keyword' })]);
+    expect((await send('DELETE', b, `/suppressions/${list[0]?.id ?? ''}`)).statusCode).toBe(409);
+  });
+
   it('START opts the customer back in', async () => {
     const b = await business();
     const from = newPhone();

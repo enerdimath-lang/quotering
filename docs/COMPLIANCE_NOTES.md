@@ -8,19 +8,21 @@ GDPR in the United Kingdom, the Spam Act in Australia, and the TRAI rules in Ind
 
 ## The send gate
 
-Every outbound message passes one function, `sendGate` in `packages/core/src/messaging/messages.ts`, twice: when the
-message is created, and again immediately before it is handed to the provider. A refused message is stored with the
+Every outbound text or WhatsApp message passes one function, `sendGate` in `packages/core/src/messaging/messages.ts`,
+twice: when the message is created, and again immediately before it is handed to the provider. Replies in a website
+chat do not pass it: they go only to the person in that chat, who started it, and reach no phone. A refused message is stored with the
 reason and is never sent later. The checks, in order:
 
-| Check       | Rule                                                                                                                 | Recorded reason     |
-| ----------- | -------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Switched on | Missed-call replies are off until the business turns them on.                                                        | `recovery_disabled` |
-| Test mode   | A business that is not live reaches only the test numbers it listed (at most five).                                  | `test_mode`         |
-| Channel     | The channel must be on for the number, allowed for the business's country, and enabled on the platform.              | `channel_disabled`  |
-| Opt-out     | An address with an active opt-out gets nothing except the single confirmation of that opt-out.                       | `suppressed`        |
-| Consent     | Marketing always needs recorded marketing consent. A missed-call reply needs contact consent in countries marked so. | `no_consent`        |
-| Quiet hours | Automated messages are held back during the country's quiet hours, in the business's time zone.                      | `quiet_hours`       |
-| Frequency   | At most three automated messages to one address in 24 hours, and one missed-call reply per 30 minutes.               | `rate_limited`      |
+| Check       | Rule                                                                                                                                                                                                                                                                                                                                        | Recorded reason     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Switched on | Missed-call replies are off until the business turns them on.                                                                                                                                                                                                                                                                               | `recovery_disabled` |
+| Test mode   | A business that is not live reaches only the test numbers it listed (at most five).                                                                                                                                                                                                                                                         | `test_mode`         |
+| Plan        | A business that has sent its plan's messages for the calendar month sends no more until the next one (opt-out confirmations still go). Checked when the message is created.                                                                                                                                                                 | `plan_limit`        |
+| Channel     | The channel must be on for the number, allowed for the business's country, and enabled on the platform.                                                                                                                                                                                                                                     | `channel_disabled`  |
+| Opt-out     | An address with an active opt-out gets nothing except the single confirmation of that opt-out.                                                                                                                                                                                                                                              | `suppressed`        |
+| Consent     | Marketing always needs recorded marketing consent. A missed-call reply needs contact consent in countries marked so.                                                                                                                                                                                                                        | `no_consent`        |
+| Quiet hours | Campaigns are always held back during the country's quiet hours, in the business's time zone, and refused outright when sent then. Missed-call replies and the assistant's follow-up are held back too unless the business switches "respect quiet hours" off. With no time zone set, quiet hours cannot be worked out and are not applied. | `quiet_hours`       |
+| Frequency   | At most three automated messages in one conversation (one business number and one customer number) in 24 hours, and one missed-call reply per 30 minutes. A business with several numbers can reach the same customer from each.                                                                                                            | `rate_limited`      |
 
 Texts about a visit (the confirmation, a change, a cancellation and reminders) use the purpose
 `appointment_reminder`. They always need recorded contact consent, in every country. Staff record that consent when
@@ -37,7 +39,8 @@ being queued and being sent.
   out for that business and channel. One confirmation is sent. A repeated STOP sends nothing.
 - START, UNSTOP or YES opts the number back in and is confirmed once. HELP or INFO gets a short answer.
 - The words are matched against the whole message. "Please stop the leak" is an ordinary message.
-- An opt-out the customer made cannot be removed by the business. A team member can add an opt-out by hand, and can
+- An opt-out the customer made cannot be removed by the business. A STOP sent while a manual opt-out is in place turns
+  it into the customer's own. A team member can add an opt-out by hand, and can
   remove only one that was added by hand.
 - Opt-outs are kept as history when lifted.
 - Every first automated message ends with "Reply STOP to opt out."

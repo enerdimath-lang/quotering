@@ -2,8 +2,8 @@ node_modules
 dist
 coverage
 package-lock.json
-nocode-backend
-nocode-frontend
+nocode-backend-*
+nocode-frontend-*
 packages/db/drizzle
 storage
 playwright-report

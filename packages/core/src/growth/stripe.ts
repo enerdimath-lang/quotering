@@ -44,6 +44,9 @@ export async function createStripeCheckout(
 ): Promise<Checkout> {
   const form = new URLSearchParams({
     mode: 'payment',
+    // Cards are confirmed while the customer waits. Bank debits are confirmed days later, by when a
+    // second page may have been sent for the same quote.
+    'payment_method_types[0]': 'card',
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': input.currency.toLowerCase(),
     'line_items[0][price_data][unit_amount]': String(input.amountCents),

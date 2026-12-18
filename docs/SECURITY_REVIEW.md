@@ -57,12 +57,18 @@ tokens, which do not exist yet (the screens use interim tokens).
 
 ## Findings and their status
 
-| Finding                                                                                      | Status                                                                                  |
-| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Rate limits and the sign-in pause count per API process; several processes multiply them.    | Open. Needs a shared store (Redis or the database). Owner: engineering.                 |
-| The webhook host check happens before the connection; a DNS change in between is not caught. | Open, low. Mitigation: a proxy that refuses private addresses. Owner: engineering.      |
-| `CREDENTIALS_ENCRYPTION_KEY` has no rotation tool.                                           | Open. Owner: engineering.                                                               |
-| A business's transaction could write its own plan.                                           | Fixed in this phase: a database trigger refuses it outside the platform scope (tested). |
-| Two-step sign-in is optional, also for platform administrators.                              | Open. Recommend requiring it for platform administrators. Owner: product.               |
-| Removed customer data remains in backups until they age out.                                 | Accepted; documented in OPERATIONS.md. Owner: product, for the privacy notice.          |
-| No outside penetration test.                                                                 | Open. Recommended before launch. Owner: product.                                        |
+| Finding                                                                                                  | Status                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Rate limits and the sign-in pause count per API process; several processes multiply them.                | Open. Needs a shared store (Redis or the database). Owner: engineering.                                                     |
+| The webhook host check happens before the connection; a DNS change in between is not caught.             | Open, low. Mitigation: a proxy that refuses private addresses. Owner: engineering.                                          |
+| `CREDENTIALS_ENCRYPTION_KEY` has no rotation tool.                                                       | Open. Owner: engineering.                                                                                                   |
+| A business's transaction could write its own plan.                                                       | Fixed in this phase: a database trigger refuses it outside the platform scope (tested).                                     |
+| Wrong second-step codes were counted per challenge only; a person with the password could keep guessing. | Fixed (audit, 2026-12-18): counted per person across challenges; ten in a row lock the second step for 15 minutes (tested). |
+| Turning a disabled member back on did not count against the plan's seats.                                | Fixed (audit): checked under the same lock as invitations (tested).                                                         |
+| Webhooks and Jobber copies continued after a downgrade or suspension.                                    | Fixed (audit): checked when events are handed on and before each send (tested).                                             |
+| The webhook address check missed IPv6 forms carrying an IPv4 address (NAT64, 6to4, compatible).          | Fixed (audit): addresses are expanded and the IPv4 address inside is checked (tested).                                      |
+| A business's own transaction could change its suspension status.                                         | Fixed (audit): the plan guard trigger now covers status and its reason.                                                     |
+| Starting a website chat again with the same request key moves the chat to a new token.                   | Open, low: the key is random and held in the visitor's browser. Owner: engineering.                                         |
+| Two-step sign-in is optional, also for platform administrators.                                          | Open. Recommend requiring it for platform administrators. Owner: product.                                                   |
+| Removed customer data remains in backups until they age out.                                             | Accepted; documented in OPERATIONS.md. Owner: product, for the privacy notice.                                              |
+| No outside penetration test.                                                                             | Open. Recommended before launch. Owner: product.                                                                            |

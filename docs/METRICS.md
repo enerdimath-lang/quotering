@@ -24,7 +24,7 @@ A call counts in the period of the moment it started.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Calls                    | All calls to the business's numbers.                                                                                                                                            |
 | Answered                 | Calls somebody at the business picked up.                                                                                                                                       |
-| Missed                   | Calls that rang out, were busy, were hung up before an answer, or had no phone to ring.                                                                                         |
+| Missed                   | Calls that rang out, were busy, were hung up before an answer, had no phone to ring, or whose forwarding failed.                                                                |
 | Missed calls texted back | Missed calls for which a text reply went out (status sent or delivered). A reply the send rules held back does not count.                                                       |
 | Missed calls recovered   | Missed calls after which, within seven days, the caller wrote to the business or was answered on a later call, or for whose lead a visit was booked at any time after the call. |
 | Recovery rate            | Missed calls recovered ÷ missed calls.                                                                                                                                          |

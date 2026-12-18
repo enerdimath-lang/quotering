@@ -1,5 +1,20 @@
-import { newId, schema, type Tx } from '@quotering/db';
+import { eq, newId, schema, type Tx } from '@quotering/db';
+import { readEntitlements } from '../identity/plans';
 import type { WebhookEvent } from '@quotering/shared';
+
+/**
+ * Whether a business may send anything to outside systems now: it is active and its plan includes
+ * integrations. Checked when events are handed on and again before each send, so a downgrade or a
+ * suspension stops traffic that was already queued.
+ */
+export async function integrationsAllowed(tx: Tx, tenantId: string): Promise<boolean> {
+  const [tenant] = await tx
+    .select({ status: schema.tenants.status })
+    .from(schema.tenants)
+    .where(eq(schema.tenants.id, tenantId));
+  if (tenant?.status !== 'active') return false;
+  return (await readEntitlements(tx, tenantId)).features.has('integrations');
+}
 
 /**
  * Records that something happened, in the caller's transaction, so an event exists exactly when

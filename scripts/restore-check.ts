@@ -5,10 +5,12 @@
  *   npm run db:restore-check -- <backup file>            # compares with DATABASE_ADMIN_URL
  *   npm run db:restore-check -- <backup file> --test     # compares with TEST_DATABASE_ADMIN_URL
  *   npm run db:restore-check -- <backup file> --keep     # leaves the restored database in place
+ *   npm run db:restore-check -- <backup file> --compare-live  # also compares row counts with the source
  *
  * Checks: every migration is recorded; row-level security is enabled and forced on every
- * tenant-owned table; the application role cannot see any tenant row without a tenant; and the
- * number of rows in the main tables matches the database the backup came from.
+ * tenant-owned table; and the application role cannot see any tenant row without a tenant. Row
+ * counts of the main tables are printed, and compared with the source for the test database or with
+ * --compare-live (only meaningful while nothing writes to the source).
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -26,6 +28,7 @@ if (!file) {
 }
 const useTest = args.includes('--test');
 const keep = args.includes('--keep');
+const compareLive = useTest || args.includes('--compare-live');
 const source = new URL(requireEnv(useTest ? 'TEST_DATABASE_ADMIN_URL' : 'DATABASE_ADMIN_URL'));
 const appUrl = new URL(requireEnv(useTest ? 'TEST_DATABASE_URL' : 'DATABASE_URL'));
 const targetName = `${source.pathname.slice(1)}_restore_check`;
@@ -130,7 +133,10 @@ async function main(): Promise<void> {
         failures.push('the application role sees leads without a tenant');
     });
 
-    const [before, after] = [await counts(source.toString()), await counts(target)];
+    const after = await counts(target);
+    // A database still being written to differs from its backup by design. Compare only when it is
+    // quiet, as a test database is, or when asked.
+    const before = compareLive ? await counts(source.toString()) : after;
     for (const table of TABLES) {
       if (before[table] !== after[table]) {
         failures.push(`${table}: ${before[table]} rows in the source, ${after[table]} restored`);

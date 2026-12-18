@@ -17,7 +17,7 @@ by a migration command. One ORM only.
 
 ## Rules
 
-- Schema changes go through a migration file. No auto-sync against any database (the earlier platform's `synchronize` is the
+- Schema changes go through a migration file. No auto-sync against any database (the reference platform's `synchronize` is the
   counter-example).
 - A migration that drops or rewrites data is written as expand, migrate, contract across releases and is flagged in the
   phase log.

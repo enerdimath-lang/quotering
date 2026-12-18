@@ -517,8 +517,11 @@ async function sendGateForRetry(
     number,
     now,
   });
-  // The message itself is among the recent ones, and its timing was judged when it was created.
-  return reason === 'rate_limited' || reason === 'quiet_hours' ? null : reason;
+  // The message itself is among the recent ones and counts against this month's allowance; its
+  // timing and its place in the allowance were judged when it was created.
+  return reason === 'rate_limited' || reason === 'quiet_hours' || reason === 'plan_limit'
+    ? null
+    : reason;
 }
 
 // ---- Inbound messages ----
@@ -708,8 +711,25 @@ export async function handleInboundMessage(
         })
         .onConflictDoNothing()
         .returning({ id: suppressions.id });
+      // A manual opt-out already there becomes the customer's own, so staff cannot lift it later.
+      const converted =
+        added.length > 0
+          ? []
+          : await tx
+              .update(suppressions)
+              .set({ reason: 'stop_keyword' })
+              .where(
+                and(
+                  eq(suppressions.tenantId, tenantId),
+                  eq(suppressions.channel, event.channel),
+                  eq(suppressions.address, event.from),
+                  eq(suppressions.reason, 'manual'),
+                  isNull(suppressions.liftedAt),
+                ),
+              )
+              .returning({ id: suppressions.id });
       // Confirm once: a second STOP from an already opted-out customer gets no further message.
-      if (added.length > 0) {
+      if (added.length > 0 || converted.length > 0) {
         await note('opted_out', { channel: event.channel });
         await reply(
           'opt_out_confirmation',

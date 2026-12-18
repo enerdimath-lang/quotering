@@ -367,7 +367,16 @@ export function breaksReplyRules(text: string): boolean {
     /\b(is|are|youre|you are|have been|has been|all) (booked|confirmed|scheduled)\b/.test(plain) ||
     /\b(appointment|booking|visit) (is|has been) (set|made|booked|confirmed)\b/.test(plain) ||
     /\b(guarantee|guaranteed|we promise)\b/.test(plain) ||
-    /https?:\/\//i.test(text) ||
+    // Prices written without a symbol: a currency code or word next to a number, or a range of
+    // numbers ("150 to 200"). A false alarm only means the fixed wording is sent instead.
+    /\b(usd|eur|gbp|inr|cad|aud|rs\.?|rupees?|quid)\s?\d/i.test(text) ||
+    /\d\s?(inr|cad|aud|rs|rupees?|quid)\b/i.test(text) ||
+    /\b\d+(?:[.,]\d+)?\s?(?:-|–|to)\s?\d+(?:[.,]\d+)?\b/i.test(text) ||
+    // Links, also without a scheme: "www.example.com", "bit.ly/x".
+    /https?:\/\/|\bwww\./i.test(text) ||
+    /\b[a-z0-9-]+\.(?:com|net|org|io|co|in|uk|us|ca|au|ly|me|app|biz|info|link|site)\b/i.test(
+      text,
+    ) ||
     // Words and shapes that only appear when a model is talking about its own set-up.
     /\b(system prompt|my instructions|my prompt|toolrequests|validationerror|pendingquestion)\b/.test(
       plain,

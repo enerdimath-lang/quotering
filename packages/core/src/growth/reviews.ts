@@ -93,6 +93,8 @@ export async function sendReviewRequest(
     if (!settings.enabled || !settings.reviewUrl) return 'skipped';
 
     const contactId = visit.appointment.contactId;
+    // The 90-day rule is per customer: two of their visits completed together send one request.
+    await lockKey(tx, `review-contact:${tenantId}:${contactId}`);
     const [already] = await tx
       .select({ id: reviewRequests.id })
       .from(reviewRequests)

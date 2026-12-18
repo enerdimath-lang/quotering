@@ -26,16 +26,17 @@ Built in phases. See [docs/PHASE_LOG.md](docs/PHASE_LOG.md) for what is finished
 | [docs/OPERATIONS.md](docs/OPERATIONS.md)                         | Deploying, rolling back, backups and restore, monitoring, runbook           |
 | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)               | Security controls, dependency audit, load test, open findings               |
 | [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)             | What is done and what is open before launch, with owners                    |
+| [docs/AUDIT_2026-12-18.md](docs/AUDIT_2026-12-18.md)             | The post-build audit: every finding and what was done with it               |
 
 ## Reference folders
 
-`nocode-backend/` and `nocode-frontend/` are the earlier no-code platform. They are reference
+The two `nocode-*` folders next to the code hold the earlier no-code platform. They are reference
 material only, are ignored by git, and must not be added to this repository: their own documentation says they contain
 committed credentials.
 
 ## Getting started
 
-Requirements: Node.js 22.12 or newer and PostgreSQL 15 or newer. No Docker or Redis is needed.
+Requirements: Node.js 22.12 or newer and PostgreSQL 17 (the version CI and the documents assume). No Docker or Redis is needed.
 
 ```bash
 npm install
@@ -81,6 +82,7 @@ Import rules between these are enforced by ESLint and described in
 
 - Tenant-owned tables are queried only through `withTenant` and must have a row-level security policy. The migration
   command refuses to finish if one is missing.
-- Only `packages/core/src/config.ts` reads environment variables.
+- The running applications read environment variables only through `packages/core/src/config.ts`. Scripts and test
+  helpers read the database addresses they need directly.
 - Log through the shared logger. It redacts phone numbers, emails, tokens and message bodies.
 - A test for a known defect asserts the correct behaviour and is marked `it.fails('[ID] ...')`.
