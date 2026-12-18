@@ -25,6 +25,7 @@ import {
 } from '@quotering/shared';
 import { notFound } from '../errors';
 import { recordAudit } from '../identity/audit';
+import { recordOutboundEvent } from '../integrations/events';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
 import { checkServiceAreaIn } from '../setup/coverage';
@@ -347,6 +348,19 @@ export async function createLeadIn(
       : [];
   });
   if (answers.length > 0) await tx.insert(consentRecords).values(answers);
+
+  await recordOutboundEvent(tx, {
+    tenantId,
+    type: 'lead.created',
+    entityId: leadId,
+    data: {
+      leadId,
+      source: input.source,
+      status: 'new',
+      test: (profile?.mode ?? 'test') !== 'live',
+    },
+    now,
+  });
 
   await recordAudit(tx, {
     tenantId,

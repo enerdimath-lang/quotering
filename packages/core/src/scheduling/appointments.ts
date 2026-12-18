@@ -34,6 +34,7 @@ import type { schedulingSettingsResponseSchema, slotListSchema } from '@quoterin
 import { buildBrief } from '../ai/turn';
 import { conflict, notFound, ruleViolation } from '../errors';
 import { recordAudit } from '../identity/audit';
+import { recordOutboundEvent } from '../integrations/events';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
 import { calendarSyncJob, reminderJob } from '../jobRegistry';
@@ -816,12 +817,28 @@ export async function createAppointment(
             .set({ status: 'booked', updatedAt: now })
             .where(and(eq(leads.tenantId, actor.tenantId), eq(leads.id, lead.id)));
         }
+        await bookedEvent(tx, actor.tenantId, created, now);
         await announce(deps, tx, actor.tenantId, created, 'booked', now);
       }
       return { appointment: toAppointment(await fetchRow(tx, actor.tenantId, id)), created: true };
     }),
   );
 }
+
+/** Tells the business's own systems that a visit now holds a technician's time. */
+const bookedEvent = (tx: Tx, tenantId: string, row: AppointmentRow, now: Date) =>
+  recordOutboundEvent(tx, {
+    tenantId,
+    type: 'appointment.booked',
+    entityId: row.id,
+    data: {
+      appointmentId: row.id,
+      leadId: row.leadId,
+      startsAt: row.startsAt.toISOString(),
+      isEmergency: row.isEmergency,
+    },
+    now,
+  });
 
 /** Runs one change to an appointment under its lock and returns it afterwards. */
 async function change(
@@ -955,6 +972,7 @@ export async function approveAppointment(
       targetId: row.id,
       metadata: { reasons: row.policyReasons },
     });
+    await bookedEvent(tx, actor.tenantId, updated, now);
     await announce(deps, tx, actor.tenantId, updated, 'booked', now);
   });
 }

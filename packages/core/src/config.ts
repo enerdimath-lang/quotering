@@ -74,6 +74,9 @@ export const configSchema = z.object({
   MAIL_FROM: z.string().min(3).default('QuoteRing <no-reply@localhost>'),
   /** Development only: emails are written to this folder when SMTP_URL is not set. */
   MAIL_OUTBOX_DIR: z.string().min(1).default('./storage/dev-mail'),
+  /** Jobber. Both are needed together, with PUBLIC_API_URL and CREDENTIALS_ENCRYPTION_KEY. */
+  JOBBER_CLIENT_ID: z.string().min(1).optional(),
+  JOBBER_CLIENT_SECRET: z.string().min(1).optional(),
   /** Where uploaded photos and videos are kept. `local` is a folder on this machine. */
   FILE_STORAGE: z.enum(['local', 's3']).default('local'),
   FILE_STORAGE_DIR: z.string().min(1).default('./storage/files'),
@@ -138,6 +141,19 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       throw new ConfigError(
         missing.map((name) => `${name} is required to connect Google Calendar`),
       );
+    }
+  }
+  if (config.JOBBER_CLIENT_ID || config.JOBBER_CLIENT_SECRET) {
+    const missing = (
+      [
+        'JOBBER_CLIENT_ID',
+        'JOBBER_CLIENT_SECRET',
+        'CREDENTIALS_ENCRYPTION_KEY',
+        'PUBLIC_API_URL',
+      ] as const
+    ).filter((name) => !config[name]);
+    if (missing.length > 0) {
+      throw new ConfigError(missing.map((name) => `${name} is required to connect Jobber`));
     }
   }
   if (config.FILE_STORAGE === 's3') {

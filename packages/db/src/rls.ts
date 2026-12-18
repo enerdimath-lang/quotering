@@ -37,6 +37,9 @@ export const PUBLIC_SLUG_SQL = setting('app.public_slug');
 /** The number a provider event says was called or texted, or null. */
 export const CALLED_NUMBER_SQL = setting('app.called_number');
 
+/** SHA-256 hash of the API key a request presented, or null. */
+export const API_KEY_HASH_SQL = setting('app.api_key_hash');
+
 /** Policy for a table only its tenant may touch. */
 export function tenantPolicy() {
   return pgPolicy('tenant_isolation', {

@@ -1,5 +1,13 @@
 import {
   aiTurnJob,
+  deliverWebhook,
+  dispatchOutboundEvents,
+  eventsDispatchJob,
+  integrationSyncJob,
+  runIntegrationSync,
+  webhookDeliverJob,
+  type CrmProvider,
+  type IntegrationDeps,
   analyseEvidence,
   evidenceAnalyseJob,
   evidencePurgeJob,
@@ -49,6 +57,9 @@ export interface WorkerDependencies {
   fileKey: Buffer;
   webOrigin: string;
   apiUrl: string;
+  crm: CrmProvider | null;
+  /** Encrypts integration credentials and webhook secrets. Set even without Google Calendar. */
+  integrationKey: Buffer | null;
 }
 
 /** Registers every job handler. Each later phase adds its handlers here. */
@@ -65,12 +76,15 @@ export async function registerHandlers({
   fileKey,
   webOrigin,
   apiUrl,
+  crm,
+  integrationKey,
 }: WorkerDependencies): Promise<void> {
   const messaging: MessagingDeps = { db, jobs, sender, whatsappEnabled };
   const assistant: AiDeps = { ...messaging, ai };
   const scheduling: SchedulingDeps = { ...messaging, calendar, credentialsKey };
   const quoting: QuoteDeps = { ...messaging, webOrigin };
   const evidence: EvidenceDeps = { ...messaging, storage, fileKey, ai, webOrigin, apiUrl };
+  const integrations: IntegrationDeps = { ...messaging, crm, credentialsKey: integrationKey };
 
   await jobs.work(systemPingJob, async (data) => {
     const lagMs = Date.now() - new Date(data.sentAt).getTime();
@@ -138,6 +152,25 @@ export async function registerHandlers({
     if (removed > 0) logger.info({ removed }, 'Files past their keeping period were removed');
   });
 
+  await jobs.work(eventsDispatchJob, async () => {
+    const handled = await dispatchOutboundEvents(integrations);
+    if (handled > 0) logger.info({ handled }, 'Events handed on');
+  });
+
+  await jobs.work(integrationSyncJob, async (data, context) => {
+    const outcome = await runIntegrationSync(integrations, data, {
+      lastAttempt: context.attempt >= (integrationSyncJob.retryLimit ?? 0),
+    });
+    logger.info({ syncRecordId: data.syncRecordId, outcome }, 'Lead copy handled');
+  });
+
+  await jobs.work(webhookDeliverJob, async (data, context) => {
+    const outcome = await deliverWebhook(integrations, data, {
+      lastAttempt: context.attempt >= (webhookDeliverJob.retryLimit ?? 0),
+    });
+    logger.info({ deliveryId: data.deliveryId, outcome }, 'Notification handled');
+  });
+
   await jobs.work(followUpJob, async (data) => {
     const outcome = await runFollowUp(assistant, data);
     logger.info({ conversationId: data.conversationId, outcome }, 'Follow-up handled');
@@ -149,4 +182,5 @@ export async function registerSchedules(jobs: JobQueue): Promise<void> {
   await jobs.schedule(identityPurgeJob, '17 * * * *', {});
   await jobs.schedule(calendarReconcileJob, '*/10 * * * *', {});
   await jobs.schedule(evidencePurgeJob, '41 3 * * *', {});
+  await jobs.schedule(eventsDispatchJob, '* * * * *', {});
 }

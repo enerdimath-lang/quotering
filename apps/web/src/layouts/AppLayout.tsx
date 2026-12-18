@@ -95,6 +95,9 @@ export function buildNavigation(
       );
       if (has('members:read')) setup.push({ to: `${base}/skills`, label: 'Team skills' });
     }
+    if (has('integrations:read')) {
+      setup.push({ to: `${base}/integrations`, label: 'Integrations' });
+    }
     if (setup.length > 0) sections.push({ title: 'Setup', items: setup });
   }
   if (me.user.isPlatformAdmin) {

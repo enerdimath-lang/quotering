@@ -13,3 +13,4 @@ export * from './scheduling';
 export * from './pricing';
 export * from './evidence';
 export * from './analytics';
+export * from './integrations';

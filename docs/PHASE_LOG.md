@@ -624,3 +624,83 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   - The web screens use the interim design tokens.
 - **Git:** branch `feature/phase-09-analytics`, commit `feat(analytics): add operational dashboard and reports`.
 - **Next:** Phase 10, CRM and integrations.
+
+## Phase 10: CRM and integrations (2026-12-18)
+
+- **Outcome:** an owner or office manager can connect Jobber so new leads are copied there as a client and a request,
+  send signed notifications to the business's own systems when a lead arrives, a quote is decided or a visit is booked,
+  and give the business's own servers keys to read and add leads through a public API. Every copy and notification is
+  recorded with its outcome; failures show a reason and can be sent again without making a second copy. Everything was
+  tested against recorded Jobber responses and a stand-in receiver. Nothing was run against a real Jobber account,
+  because no credentials were provided.
+- **Features:** IN-13, IN-15 and AD-14 done. IN-02 and IN-14 partial (see traceability notes).
+- **Decisions:**
+  - Events are written to an `outbound_events` table in the same transaction as the change they describe: a new lead
+    (in `createLeadIn`, so every route that creates leads announces them), a quote the customer decided, a visit booked
+    or approved. A job every minute claims each event once and turns it into deliveries and copy work, so nothing is
+    announced that did not happen and nothing that happened is lost or handed on twice.
+  - Event data holds ids and enumerated values only. A receiver looks details up through the public API.
+  - The other system's id is stored as soon as it is known, for the client and for the request. A record that has one
+    is changed or left alone, never created again; this is what makes replay safe. The customer's client is shared by
+    all of that customer's leads.
+  - Jobber rotates refresh tokens. The new one is stored in the same step, under a per-business lock, so two jobs
+    cannot spend the same token. A refused refresh marks the connection broken and the page asks for a new connection.
+  - Errors shown to people are our own words. Jobber's field errors are reduced to field names, so nothing a customer
+    typed and no provider response is stored or shown.
+  - Webhooks are signed with HMAC-SHA256 over `time.body`, carry a delivery id that stays the same across retries, are
+    retried six times with growing pauses and then marked failed for a person to send again. Redirects are not
+    followed. Addresses must be https on a named public host; the host is resolved before each send and a private,
+    loopback or link-local address is never contacted.
+  - API keys are random 32-byte values, shown once and stored as a SHA-256 hash. A new row-level security policy lets
+    a transaction that presents a key's hash read that one key row, like the called-number and slug policies; it opens
+    nothing else and allows no writing. Key routes read no cookie and need no CSRF header, and CORS does not allow
+    the `Authorization` header, so keys cannot be used from a browser on another site.
+  - The public API returns no phone numbers or email addresses. A lead added through it needs the caller's statement
+    that the customer agreed to be contacted, recorded with source `api`.
+  - The access rule for API keys is a fourth kind beside public, user, tenant and platform, so every route still
+    declares who may call it.
+- **Files:** `packages/shared/src/integrations.ts`, `packages/shared/src/leads.ts`;
+  `packages/db/src/schema/integrations.ts`, `packages/db/src/{rls,tenancy}.ts`;
+  `packages/core/src/integrations/{crm,connections,sync,events,webhooks,apiKeys,factory}.ts`, event recording in
+  `packages/core/src/{leads/intake,pricing/quotes,scheduling/appointments}.ts`, `packages/core/src/{config,jobRegistry}.ts`;
+  `apps/api/src/routes/integrations.ts`, `apps/api/src/plugins/access.ts`; `apps/worker/src/{handlers,main}.ts`;
+  `apps/web/src/pages/integrations/IntegrationsPage.tsx`; `docs/INTEGRATIONS.md`.
+- **Database:** migration `0008_integrations` adds `integration_connections`, `sync_records`, `outbound_events`,
+  `webhook_endpoints`, `webhook_deliveries` and `api_keys` under forced row-level security with same-business foreign
+  keys, and the `by_key_hash` read policy. `outbound_events` is also readable in platform scope, for the job that
+  hands events on. Applied to `quotering` and `quotering_test`. Tenant-protected tables: 43.
+- **API:** under `/api/v1/t/:tenantId`: `integrations`, `integrations/:provider/connect`, `integrations/:provider`
+  (disconnect), `integrations/sync-records` and `.../:id/retry`, `webhooks` (list, add, remove), `webhooks/:id/deliveries`,
+  `webhook-deliveries/:id/retry`, `api-keys` (list, make, revoke). Outside it:
+  `GET /api/v1/integrations/jobber/callback`, and the public API `GET` and `POST /api/v1/ext/leads`.
+- **Jobs:** `events.dispatch` (every minute), `integration.sync`, `webhook.deliver`.
+- **Configuration:** `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET`, documented in `.env.example`. Setting one without the
+  other, `CREDENTIALS_ENCRYPTION_KEY` and `PUBLIC_API_URL` stops the process at start-up.
+- **Checks:** `npm run check` passed: Prettier clean, ESLint 0 problems, TypeScript 0 errors, 1013 tests in 61 files passed (60 new: 17 Jobber contract tests against recorded responses, 23 API tests, 7 database isolation tests, 6 shared rule tests, 7 web tests), migrations in sync, API, worker and web builds succeeded. Found while finishing: five lint findings and one type error in the new code, fixed; and the leads-list web test failed under full-suite load for the second time because a page loaded on demand took longer than Testing Library's one-second wait, so the wait was raised to five seconds for all web tests. Not run: anything against a real Jobber account, a real webhook receiver, and a live test in a browser.
+- **Acceptance (all automated):** contract tests with recorded payloads for creating and changing a client, creating a
+  request, exchanging a code, refreshing (with rotation), Jobber's field errors, `THROTTLED` and 429, 401, 5xx and
+  timeouts; a failed copy shows its reason and sending it again makes no second client or request; dispatch run
+  twice at once hands an event on once; credentials are never returned after saving and are stored encrypted;
+  webhooks are signed (the test recomputes the HMAC), retried, and can be sent again by hand; API keys are stored as a
+  hash and see only their own business.
+- **Security checks (all automated):** each business sees only its own connections, copies, events, addresses,
+  deliveries and keys, and the database refuses rows that point across businesses; another business's session gets
+  404 on every integration route, including by naming its records; dispatchers, technicians and analysts get 403;
+  the connect link works once, for ten minutes, for a signed-in person with the right in that business; a missing,
+  malformed, unknown, revoked or out-of-scope key is refused, a session does not open the public API, and a key stops
+  working when its business is suspended; the key-hash scope reveals one row, cannot write, and does not carry over to
+  the next transaction; webhook addresses on private networks are never contacted.
+- **Known limitations:**
+  - Not verified with a real Jobber account; `docs/INTEGRATIONS.md` lists the steps to check first.
+  - Only leads go to Jobber. Quotes, visits and later changes to a lead are not copied, and nothing is read back.
+  - If Jobber creates a record but its answer is lost, sending again can create a second one; Jobber's API offers no
+    idempotency key to prevent it.
+  - Housecall Pro, Workiz, ServiceTitan, Cal.com and QuickBooks are not built; they would implement the same adapter.
+  - The public API covers leads only. There is no outbound webhook for a lead's later changes.
+  - The webhook host check happens just before sending; a host that changes its address between the check and the
+    connection is not caught.
+  - The API key rate limit counts per API process, like the others.
+  - The web screens use the interim design tokens.
+- **Git:** branch `feature/phase-10-integrations`, commit
+  `feat(integrations): add integration framework and first CRM adapter`.
+- **Next:** Phase 11, growth: follow-up, reviews, payments and attribution.

@@ -29,6 +29,11 @@ export interface Scope {
    * row, so the event's tenant can be found. It unlocks nothing else.
    */
   calledNumber?: string;
+  /**
+   * SHA-256 hash of an API key a request presented: unlocks reading that one key row, so the
+   * request's tenant can be found. It unlocks nothing else.
+   */
+  apiKeyHash?: string;
 }
 
 /**
@@ -57,7 +62,13 @@ export async function withScope<T>(
   if (scope.calledNumber !== undefined && !/^\+[1-9][0-9]{6,14}$/.test(scope.calledNumber)) {
     throw new TenantContextError('A valid phone number is required');
   }
+  if (scope.apiKeyHash !== undefined && !/^[0-9a-f]{64}$/.test(scope.apiKeyHash)) {
+    throw new TenantContextError('A valid key hash is required');
+  }
   return db.transaction(async (tx) => {
+    if (scope.apiKeyHash) {
+      await tx.execute(sql`select set_config('app.api_key_hash', ${scope.apiKeyHash}, true)`);
+    }
     if (scope.calledNumber) {
       await tx.execute(sql`select set_config('app.called_number', ${scope.calledNumber}, true)`);
     }

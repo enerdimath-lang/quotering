@@ -282,6 +282,7 @@ describe('navigation by role', () => {
       'Emergencies and alerts',
       'Phone and text replies',
       'Team skills',
+      'Integrations',
     ]);
   });
 
