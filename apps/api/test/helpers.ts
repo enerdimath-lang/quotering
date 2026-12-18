@@ -5,6 +5,11 @@ import {
   loadConfig,
   MemoryMailer,
   aiTurnJob,
+  deliverWebhook,
+  integrationSyncJob,
+  MockCrm,
+  runIntegrationSync,
+  webhookDeliverJob,
   analyseEvidence,
   calendarSyncJob,
   evidenceAnalyseJob,
@@ -46,6 +51,13 @@ export interface TestApp {
   storage: MemoryStorage;
   /** Stands in for Google Calendar. */
   calendar: MockCalendar;
+  /** Stands in for Jobber. */
+  crm: MockCrm;
+  /** Every notification the app tried to send, and the answers to give, in order. */
+  webhooks: {
+    calls: Array<{ url: string; headers: Record<string, string>; body: string }>;
+    answers: Array<number | Error>;
+  };
   /** The rule-based assistant. Tests can queue exact outputs on it. */
   ai: MockAiProvider;
   /** Jobs enqueued through the messaging services and not yet run. */
@@ -128,6 +140,28 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     webOrigin: config.WEB_ORIGIN,
     apiUrl: 'https://api.quotering.test',
   };
+  const crm = new MockCrm();
+  const webhooks: TestApp['webhooks'] = { calls: [], answers: [] };
+  const webhookFetch = ((url: string, init: RequestInit) => {
+    webhooks.calls.push({
+      url,
+      headers: init.headers as Record<string, string>,
+      body: typeof init.body === 'string' ? init.body : '',
+    });
+    const answer = webhooks.answers.shift() ?? 200;
+    if (answer instanceof Error) return Promise.reject(answer);
+    return Promise.resolve(new Response(null, { status: answer }));
+  }) as typeof fetch;
+  // Test hosts resolve to a public documentation address; "private.example" to a private one.
+  const lookupHost = (host: string) =>
+    Promise.resolve(host.startsWith('private.') ? ['10.0.0.5'] : ['203.0.113.10']);
+  const integrations = {
+    ...messaging,
+    crm,
+    credentialsKey: Buffer.alloc(32, 7),
+    webhookFetch,
+    lookupHost,
+  };
   const runJobs = async (limit = Number.POSITIVE_INFINITY) => {
     const outcomes: string[] = [];
     while (outcomes.length < limit) {
@@ -150,6 +184,14 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         outcomes.push(await runQuoteFollowUp(quoting, quoteFollowUpJob.schema.parse(next.data)));
       } else if (next.name === evidenceAnalyseJob.name) {
         outcomes.push(await analyseEvidence(evidence, evidenceAnalyseJob.schema.parse(next.data)));
+      } else if (next.name === integrationSyncJob.name) {
+        outcomes.push(
+          await runIntegrationSync(integrations, integrationSyncJob.schema.parse(next.data)),
+        );
+      } else if (next.name === webhookDeliverJob.name) {
+        outcomes.push(
+          await deliverWebhook(integrations, webhookDeliverJob.schema.parse(next.data)),
+        );
       } else if (next.name === followUpJob.name) {
         outcomes.push(await runFollowUp(assistant, followUpJob.schema.parse(next.data)));
       }
@@ -158,6 +200,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   };
   const app = await buildApp({
     sender,
+    crm,
+    webhookFetch,
+    lookupHost,
     calendar,
     storage,
     ai,
@@ -182,6 +227,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     ai,
     calendar,
     storage,
+    crm,
+    webhooks,
     pendingJobs,
     runJobs,
     close: async () => {

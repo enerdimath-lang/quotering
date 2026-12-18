@@ -4,14 +4,16 @@ import {
   assertPermission,
   forbidden,
   notFound,
+  resolveApiKey,
   resolveSession,
+  type ApiKeyActor,
   resolveTenantAccess,
   unauthenticated,
   type ResolvedSession,
   type TenantActor,
 } from '@quotering/core';
 import { isUuid } from '@quotering/db';
-import type { Permission } from '@quotering/shared';
+import type { ApiKeyScope, Permission } from '@quotering/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app';
 
@@ -23,13 +25,16 @@ export type Access =
   | { kind: 'public' }
   | { kind: 'user' }
   | { kind: 'tenant'; permission: Permission }
-  | { kind: 'platform' };
+  | { kind: 'platform' }
+  /** A business's own system, with a key that has this scope. No session, no CSRF header. */
+  | { kind: 'apiKey'; scope: ApiKeyScope };
 
 export const access = {
   public: { kind: 'public' } as const,
   user: { kind: 'user' } as const,
   platform: { kind: 'platform' } as const,
   tenant: (permission: Permission) => ({ kind: 'tenant', permission }) as const,
+  apiKey: (scope: ApiKeyScope) => ({ kind: 'apiKey', scope }) as const,
 };
 
 declare module 'fastify' {
@@ -41,6 +46,8 @@ declare module 'fastify' {
     session: ResolvedSession | null;
     /** The caller's role in the business named by the route, set for tenant routes only. */
     actor: TenantActor | null;
+    /** The business and scopes of the API key, set for API key routes only. */
+    apiActor: ApiKeyActor | null;
   }
 }
 
@@ -74,6 +81,12 @@ export function requireSession(request: FastifyRequest): ResolvedSession {
   return request.session;
 }
 
+/** The business of a route declared `apiKey`. */
+export function requireApiActor(request: FastifyRequest): ApiKeyActor {
+  if (!request.apiActor) throw new Error('Route is not declared with API key access');
+  return request.apiActor;
+}
+
 /** The actor of a route declared `tenant`. */
 export function requireActor(request: FastifyRequest): TenantActor {
   if (!request.actor) throw new Error('Route is not declared with tenant access');
@@ -90,6 +103,7 @@ export function registerAccessControl(app: App): void {
 
   app.decorateRequest('session', null);
   app.decorateRequest('actor', null);
+  app.decorateRequest('apiActor', null);
 
   app.addHook('onRoute', (route) => {
     if (route.url.startsWith('/api/') && !route.config?.access) {
@@ -104,6 +118,19 @@ export function registerAccessControl(app: App): void {
   app.addHook('preValidation', async (request) => {
     const rule = request.routeOptions.config.access;
     if (!rule) return;
+
+    // A key is sent by a server, not a browser: no cookie is read and no CSRF header is needed.
+    if (rule.kind === 'apiKey') {
+      const header = request.headers.authorization ?? '';
+      const key = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+      const apiActor = key ? await resolveApiKey(app.identity, key) : null;
+      if (!apiActor) throw unauthenticated('A valid API key is required');
+      if (!apiActor.scopes.includes(rule.scope)) {
+        throw forbidden('This key is not allowed to do this');
+      }
+      request.apiActor = apiActor;
+      return;
+    }
 
     if (!SAFE_METHODS.has(request.method)) {
       // A browser cannot add a custom header to a cross-site request without a CORS preflight,

@@ -261,6 +261,22 @@ export const createLeadRequestSchema = z
   .superRefine(needsOneWayToReply);
 export type CreateLeadRequest = z.infer<typeof createLeadRequestSchema>;
 
+/**
+ * A lead sent by a business's own system through the public API. The caller states that the
+ * customer agreed to be contacted; without that statement the lead is refused.
+ */
+export const publicApiCreateLeadSchema = z
+  .object({
+    name: contactNameSchema,
+    phone: optionalPhone,
+    email: optionalEmail,
+    serviceId: idSchema.nullable().default(null),
+    message: text(2000),
+    postalCode: text(12),
+    consent: z.literal(true, 'Confirm that the customer agreed to be contacted'),
+  })
+  .superRefine(needsOneWayToReply);
+
 export const updateLeadRequestSchema = z
   .object({
     status: z.enum(LEAD_STATUSES),

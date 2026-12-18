@@ -15,6 +15,9 @@ import {
   createAiProvider,
   createCalendar,
   createFileStorage,
+  createIntegrations,
+  type CrmProvider,
+  type IntegrationDeps,
   publicApiUrl,
   type AiProvider,
   type EvidenceDeps,
@@ -49,6 +52,11 @@ import { publicRoutes } from './routes/public';
 import { evidencePublicRoutes, evidenceRoutes, fileRoutes } from './routes/evidence';
 import { pricingRoutes, quotePublicRoutes } from './routes/pricing';
 import { reportRoutes } from './routes/reports';
+import {
+  integrationCallbackRoutes,
+  integrationRoutes,
+  publicApiRoutes,
+} from './routes/integrations';
 import { calendarCallbackRoutes, schedulingRoutes } from './routes/scheduling';
 import { setupRoutes } from './routes/setup';
 import { telephonyRoutes } from './routes/telephony';
@@ -68,6 +76,11 @@ export interface AppDependencies {
   calendar?: CalendarProvider | null;
   /** Where uploaded files are kept. Defaults to what the configuration asks for. */
   storage?: FileStorage;
+  /** The customer system to copy leads to. Defaults to what the configuration provides. */
+  crm?: CrmProvider | null;
+  /** Sends webhook notifications and resolves their hosts. Replaceable in tests. */
+  webhookFetch?: typeof fetch;
+  lookupHost?: (host: string) => Promise<string[]>;
   /** Looks at photos. Defaults to what the configuration asks for. */
   ai?: AiProvider;
   /** Replaceable in tests, to see which jobs were enqueued. */
@@ -84,6 +97,7 @@ declare module 'fastify' {
     scheduling: SchedulingDeps;
     pricing: QuoteDeps;
     evidence: EvidenceDeps;
+    integrations: IntegrationDeps;
   }
 }
 
@@ -155,6 +169,15 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     apiUrl: publicApiUrl(config),
   });
 
+  const integrations = createIntegrations(config);
+  app.decorate('integrations', {
+    ...app.messaging,
+    crm: deps.crm === undefined ? integrations.crm : deps.crm,
+    credentialsKey: integrations.credentialsKey,
+    ...(deps.webhookFetch ? { webhookFetch: deps.webhookFetch } : {}),
+    ...(deps.lookupHost ? { lookupHost: deps.lookupHost } : {}),
+  });
+
   registerErrorHandling(app);
 
   await app.register(helmet, {
@@ -200,6 +223,9 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   await app.register(pricingRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(evidenceRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(reportRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(integrationRoutes, { prefix: '/api/v1/t/:tenantId' });
+  await app.register(integrationCallbackRoutes, { prefix: '/api/v1/integrations' });
+  await app.register(publicApiRoutes, { prefix: '/api/v1/ext' });
   await app.register(fileRoutes, { prefix: '/api/v1/files' });
   await app.register(conversationRoutes, { prefix: '/api/v1/t/:tenantId' });
   await app.register(twilioWebhookRoutes);

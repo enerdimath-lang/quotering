@@ -47,6 +47,8 @@ describe('worker', () => {
       fileKey: Buffer.alloc(32, 1),
       webOrigin: 'http://localhost:5173',
       apiUrl: 'http://localhost:4000',
+      crm: null,
+      integrationKey: null,
     });
     await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
     await vi.waitFor(

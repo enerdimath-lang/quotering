@@ -4,6 +4,7 @@ import {
   createAiProvider,
   createCalendar,
   createFileStorage,
+  createIntegrations,
   publicApiUrl,
   createSender,
   JobQueue,
@@ -33,6 +34,7 @@ async function main(): Promise<void> {
   await jobs.start();
   const sender = createSender(config);
   const ai = createAiProvider(config);
+  const integrations = createIntegrations(config);
   await registerHandlers({
     jobs,
     logger,
@@ -42,6 +44,8 @@ async function main(): Promise<void> {
     ai,
     ...createCalendar(config),
     ...createFileStorage(config),
+    crm: integrations.crm,
+    integrationKey: integrations.credentialsKey,
     webOrigin: config.WEB_ORIGIN,
     apiUrl: publicApiUrl(config),
   });

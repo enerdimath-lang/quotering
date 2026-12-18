@@ -25,6 +25,7 @@ import {
 } from '@quotering/shared';
 import { conflict, notFound, ruleViolation } from '../errors';
 import { recordAudit } from '../identity/audit';
+import { recordOutboundEvent } from '../integrations/events';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
 import { generateToken, hashToken } from '../identity/tokens';
@@ -669,6 +670,19 @@ export async function decideQuote(
       actorUserId: null,
       data: { number: String(quote.number) },
       createdAt: now,
+    });
+    await recordOutboundEvent(tx, {
+      tenantId: found.tenantId,
+      type: wanted === 'accepted' ? 'quote.accepted' : 'quote.rejected',
+      entityId: quote.id,
+      data: {
+        quoteId: quote.id,
+        leadId: quote.leadId,
+        number: quote.number,
+        totalCents: view.totalCents,
+        currency: view.currency,
+      },
+      now,
     });
     await recordAudit(tx, {
       tenantId: found.tenantId,

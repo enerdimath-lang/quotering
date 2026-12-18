@@ -15,3 +15,4 @@ export * from './scheduling/index';
 export * from './pricing/index';
 export * from './evidence/index';
 export * from './analytics/index';
+export * from './integrations/index';

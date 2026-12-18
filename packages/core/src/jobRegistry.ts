@@ -124,6 +124,33 @@ export const evidencePurgeJob = defineJob({
   expireInSeconds: 900,
 });
 
+/** Copies one lead to a connected customer system. */
+export const integrationSyncJob = defineJob({
+  name: 'integration.sync',
+  schema: z.object({ ...tenantJob, syncRecordId: z.uuid() }),
+  retryLimit: 5,
+  retryDelaySeconds: 60,
+  expireInSeconds: 120,
+});
+
+/** Sends one signed notification to a business's own address. */
+export const webhookDeliverJob = defineJob({
+  name: 'webhook.deliver',
+  schema: z.object({ ...tenantJob, deliveryId: z.uuid() }),
+  retryLimit: 6,
+  retryDelaySeconds: 30,
+  expireInSeconds: 60,
+});
+
+/** Hands recorded events on to webhooks and connected systems. Scheduled every minute. */
+export const eventsDispatchJob = defineJob({
+  name: 'events.dispatch',
+  schema: z.object({}),
+  retryLimit: 1,
+  retryDelaySeconds: 30,
+  expireInSeconds: 120,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
@@ -138,4 +165,7 @@ export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   quoteFollowUpJob,
   evidenceAnalyseJob,
   evidencePurgeJob,
+  integrationSyncJob,
+  webhookDeliverJob,
+  eventsDispatchJob,
 ];
