@@ -45,7 +45,7 @@ export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/reports/export',
     {
-      config: { access: access.tenant('reports:export') },
+      config: { access: access.tenant('reports:export', 'reports_export') },
       schema: { params: tenantParams, querystring: exportQuerySchema },
     },
     async (request, reply) => {
@@ -60,7 +60,7 @@ export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/reports/summary.pdf',
     {
-      config: { access: access.tenant('reports:export') },
+      config: { access: access.tenant('reports:export', 'reports_export') },
       schema: { params: tenantParams, querystring: reportPeriodSchema },
     },
     async (request, reply) =>

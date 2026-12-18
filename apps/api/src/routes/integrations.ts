@@ -52,8 +52,8 @@ const ok = { ok: true } as const;
 /** Connections, webhooks and API keys, under /api/v1/t/:tenantId. */
 export const integrationRoutes: FastifyPluginAsyncZod = async (app) => {
   const deps = app.integrations;
-  const read = { access: access.tenant('integrations:read') };
-  const manage = { access: access.tenant('integrations:manage') };
+  const read = { access: access.tenant('integrations:read', 'integrations') };
+  const manage = { access: access.tenant('integrations:manage', 'integrations') };
 
   app.get(
     '/integrations',
@@ -235,7 +235,7 @@ export const publicApiRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     '/leads',
     {
-      config: { access: access.apiKey('leads:read'), rateLimit: limit },
+      config: { access: access.apiKey('leads:read', 'integrations'), rateLimit: limit },
       schema: {
         querystring: z.object({
           cursor: z.string().max(200).optional(),
@@ -250,7 +250,7 @@ export const publicApiRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/leads',
     {
-      config: { access: access.apiKey('leads:write'), rateLimit: limit },
+      config: { access: access.apiKey('leads:write', 'integrations'), rateLimit: limit },
       bodyLimit: 16 * 1024,
       schema: {
         headers: z.object({ 'idempotency-key': z.string().min(8).max(100).optional() }),

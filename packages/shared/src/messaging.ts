@@ -68,6 +68,7 @@ export const BLOCK_REASONS = [
   'rate_limited',
   'no_sender_number',
   'not_a_mobile_number',
+  'plan_limit',
 ] as const;
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
@@ -80,6 +81,7 @@ export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
   rate_limited: 'Too many messages were sent to this number recently',
   no_sender_number: 'The business has no number that can send messages',
   not_a_mobile_number: 'The caller did not share a number that can receive messages',
+  plan_limit: 'The business has sent all the messages its plan allows this month',
 };
 
 export const CALL_STATUSES = ['ringing', 'answered', 'missed', 'failed'] as const;

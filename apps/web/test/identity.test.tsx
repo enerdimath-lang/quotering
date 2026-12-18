@@ -271,6 +271,7 @@ describe('navigation by role', () => {
       'Possible duplicates',
       'Team',
       'Business details',
+      'Plan and usage',
       'Activity log',
       'Getting started',
       'Services',

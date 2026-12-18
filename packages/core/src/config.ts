@@ -77,6 +77,8 @@ export const configSchema = z.object({
   /** Jobber. Both are needed together, with PUBLIC_API_URL and CREDENTIALS_ENCRYPTION_KEY. */
   JOBBER_CLIENT_ID: z.string().min(1).optional(),
   JOBBER_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Lets a metrics scraper read /metrics with this token. Without it, /metrics does not exist. */
+  METRICS_TOKEN: z.string().min(32).optional(),
   /** Where uploaded photos and videos are kept. `local` is a folder on this machine. */
   FILE_STORAGE: z.enum(['local', 's3']).default('local'),
   FILE_STORAGE_DIR: z.string().min(1).default('./storage/files'),

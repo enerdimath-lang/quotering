@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   'payload_too_large',
   'internal_error',
   'provider_unavailable',
+  'feature_unavailable',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -33,6 +34,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   payload_too_large: 413,
   internal_error: 500,
   provider_unavailable: 503,
+  feature_unavailable: 403,
 };
 
 export const errorDetailSchema = z.object({

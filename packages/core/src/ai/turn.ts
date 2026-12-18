@@ -19,6 +19,7 @@ import { lockKey } from '../leads/intake';
 import type { MessagingDeps } from '../messaging/numbers';
 import { loadServices } from '../setup/catalogue';
 import { checkServiceAreaIn } from '../setup/coverage';
+import { readEntitlements } from '../identity/plans';
 import { parseAiSettings, parseEmergencySettings, readProfileRow } from '../setup/profile';
 import { TURN_SYSTEM_PROMPT, renderTurnInput } from './prompt';
 import { AiProviderError, type AiProvider, type TurnContext } from './provider';
@@ -234,7 +235,7 @@ async function load(
     conversation,
     state: await ensureState(tx, tenantId, conversationId, now),
     services: (await loadServices(tx, tenantId)).filter((service) => service.active),
-    settings: parseAiSettings(profile?.aiSettings),
+    settings: await entitledAiSettings(tx, tenantId, profile?.aiSettings),
     businessName: tenant?.name ?? 'the business',
     safetyKeywords: emergency.keywords,
     safetyMessage: emergency.customerMessage,
@@ -248,6 +249,13 @@ async function load(
       })),
     assistantHasSpoken: recent.some((message) => message.author === 'assistant'),
   };
+}
+
+/** The assistant's settings, switched off when the business's plan does not include it. */
+async function entitledAiSettings(tx: Tx, tenantId: string, stored: unknown): Promise<AiSettings> {
+  const settings = parseAiSettings(stored);
+  const { features } = await readEntitlements(tx, tenantId);
+  return features.has('assistant') ? settings : { ...settings, enabled: false };
 }
 
 // ---- Recording and escalating ----
@@ -789,7 +797,7 @@ export async function runFollowUp(
       return 'skipped';
     }
     const profile = await readProfileRow(tx, tenantId);
-    const settings = parseAiSettings(profile?.aiSettings);
+    const settings = await entitledAiSettings(tx, tenantId, profile?.aiSettings);
     if (!settings.enabled || !settings.followUpAfterHours) return 'skipped';
     const state = await ensureState(tx, tenantId, conversationId, now);
     if (state.status !== 'collecting') return 'skipped';

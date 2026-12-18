@@ -160,6 +160,15 @@ export const reviewRequestJob = defineJob({
   expireInSeconds: 60,
 });
 
+/** Housekeeping: removes provider event records past their keeping period. Scheduled daily. */
+export const retentionJob = defineJob({
+  name: 'data.retention',
+  schema: z.object({}),
+  retryLimit: 1,
+  retryDelaySeconds: 300,
+  expireInSeconds: 900,
+});
+
 /** Every job the platform knows. `npm run db:migrate` creates a queue for each. */
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
@@ -178,4 +187,5 @@ export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   webhookDeliverJob,
   eventsDispatchJob,
   reviewRequestJob,
+  retentionJob,
 ];

@@ -14,6 +14,8 @@ import {
   Table,
 } from '@quotering/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { periodEnding } from '../reports/ReportsPage';
 import { apiRequest } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { can, NoAccess, useTenant } from '../../lib/session';
@@ -47,6 +49,7 @@ function describe(event: AuditEvent): string {
 export function AuditLogPage() {
   const { membership } = useTenant();
   const allowed = can(membership, 'audit:read');
+  const [last30] = useState(() => periodEnding(new Date(), 30));
   const events = useInfiniteQuery({
     queryKey: ['tenant', membership.tenantId, 'audit'],
     enabled: allowed,
@@ -68,6 +71,15 @@ export function AuditLogPage() {
       <PageHeader
         title="Activity log"
         description="A permanent record of changes to this business account and who made them."
+        actions={
+          <a
+            className="qr-link"
+            href={`/api/v1/t/${membership.tenantId}/audit-events/export?from=${last30.from}&to=${last30.to}`}
+            download
+          >
+            Download the last 30 days (CSV)
+          </a>
+        }
       />
       <Card>
         {events.isPending ? (

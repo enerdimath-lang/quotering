@@ -1,7 +1,9 @@
 import { and, eq, gt, isNull, lt, ne, newId, schema, sql, withUser } from '@quotering/db';
 import type { MeResponse, RegisterRequest, SessionSummary } from '@quotering/shared';
+import { entitledFeatures, featureOverridesSchema } from '@quotering/shared';
 import { AppError, badRequest, conflict, unauthenticated } from '../errors';
 import { recordAudit } from './audit';
+import { createMfaChallenge, verifyMfaChallenge, type MfaDeps } from './mfa';
 import {
   clock,
   RESET_PASSWORD_TTL_MS,
@@ -25,6 +27,7 @@ export interface AuthenticatedUser {
   name: string;
   emailVerified: boolean;
   isPlatformAdmin: boolean;
+  mfaEnabled: boolean;
 }
 
 export interface ResolvedSession {
@@ -47,6 +50,7 @@ const toUser = (row: UserRow): AuthenticatedUser => ({
   name: row.name,
   emailVerified: row.emailVerifiedAt !== null,
   isPlatformAdmin: row.isPlatformAdmin,
+  mfaEnabled: row.totpEnabledAt !== null,
 });
 
 function assertPassword(password: string, email?: string): void {
@@ -251,7 +255,9 @@ export async function login(
   deps: IdentityDeps,
   input: { email: string; password: string },
   meta: RequestMeta,
-): Promise<{ session: NewSession; user: AuthenticatedUser }> {
+): Promise<
+  { session: NewSession; user: AuthenticatedUser; challenge?: undefined } | { challenge: string }
+> {
   const [user] = await deps.db.select().from(users).where(eq(users.email, input.email));
   let ok = false;
   if (user) {
@@ -273,6 +279,11 @@ export async function login(
   }
 
   const now = clock(deps);
+  // The password was right. With an authenticator app, a code is still needed before a session.
+  if (user.totpEnabledAt) {
+    const challenge = await deps.db.transaction((tx) => createMfaChallenge(tx, user.id, now));
+    return { challenge };
+  }
   const session = await deps.db.transaction(async (tx) => {
     await recordAudit(tx, {
       actorUserId: user.id,
@@ -282,6 +293,27 @@ export async function login(
     return insertSession(tx, user.id, meta, now);
   });
   return { session, user: toUser(user) };
+}
+
+/** Finishes a sign-in that needed a code, and starts the session. */
+export async function completeMfaLogin(
+  deps: MfaDeps,
+  input: { challenge: string; code: string },
+  meta: RequestMeta,
+): Promise<{ session: NewSession; user: AuthenticatedUser }> {
+  const { userId, method } = await verifyMfaChallenge(deps, input, meta);
+  const now = clock(deps);
+  return deps.db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId));
+    if (!user) throw unauthenticated(BAD_CREDENTIALS);
+    await recordAudit(tx, {
+      actorUserId: user.id,
+      action: 'auth.login',
+      ipPrefix: ipPrefix(meta.ip),
+      metadata: { mfa: method },
+    });
+    return { session: await insertSession(tx, user.id, meta, now), user: toUser(user) };
+  });
 }
 
 /**
@@ -334,6 +366,8 @@ export async function getMe(deps: IdentityDeps, user: AuthenticatedUser): Promis
         tenantSlug: tenants.slug,
         tenantStatus: tenants.status,
         role: memberships.role,
+        plan: tenants.plan,
+        overrides: tenants.featureOverrides,
       })
       .from(memberships)
       .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
@@ -342,9 +376,10 @@ export async function getMe(deps: IdentityDeps, user: AuthenticatedUser): Promis
   );
   return {
     user,
-    memberships: rows.map((row) => ({
+    memberships: rows.map(({ plan, overrides, ...row }) => ({
       ...row,
       tenantStatus: row.tenantStatus as 'active' | 'suspended',
+      features: entitledFeatures(plan, featureOverridesSchema.safeParse(overrides).data ?? {}),
     })),
   };
 }

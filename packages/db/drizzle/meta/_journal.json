@@ -71,6 +71,13 @@
       "when": 1797568108780,
       "tag": "0009_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797569280119,
+      "tag": "0010_hardening",
+      "breakpoints": true
     }
   ]
 }
