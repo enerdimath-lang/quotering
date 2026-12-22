@@ -288,7 +288,7 @@ export function PlatformUsersPage() {
   const [search, setSearch] = useState('');
   const list = usePlatformList('users', platformUserPageSchema, search);
   const setStatus = useMutation({
-    mutationFn: (input: { id: string; action: 'disable' | 'enable' }) =>
+    mutationFn: (input: { id: string; action: 'disable' | 'enable' | 'reset-two-step' }) =>
       apiRequest(`/api/v1/platform/users/${input.id}/${input.action}`, {
         method: 'POST',
         schema: okResponseSchema,
@@ -340,6 +340,19 @@ export function PlatformUsersPage() {
                     <td>{user.tenantCount}</td>
                     <td>{formatDate(user.createdAt)}</td>
                     <td>
+                      {user.mfaEnabled && !user.isPlatformAdmin ? (
+                        <ConfirmButton
+                          label={`Reset two-step sign-in for ${user.name}`}
+                          question={`Turn off two-step sign-in for ${user.name}? Make sure it is really them asking. They are signed out everywhere and told by email.`}
+                          confirmLabel="Turn off"
+                          loading={busy && setStatus.variables.action === 'reset-two-step'}
+                          onConfirm={() =>
+                            setStatus.mutate({ id: user.id, action: 'reset-two-step' })
+                          }
+                        >
+                          Reset two-step sign-in
+                        </ConfirmButton>
+                      ) : null}
                       {user.id === me.user.id ? (
                         <span className="qr-muted">None</span>
                       ) : user.status === 'active' ? (

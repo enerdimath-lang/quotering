@@ -1,4 +1,6 @@
 import {
+  accountEmailJob,
+  sendAccountEmail,
   aiTurnJob,
   deliverWebhook,
   reviewRequestJob,
@@ -61,7 +63,7 @@ export interface WorkerDependencies {
   logger: Logger;
   db: Database;
   sender: ChannelSender;
-  /** Sends notifications to the business's own people. */
+  /** Sends account emails, and notifications to the business's own people. */
   mailer: Mailer;
   whatsappEnabled: boolean;
   ai: AiProvider;
@@ -103,6 +105,11 @@ export async function registerHandlers({
 
   const alerts: StaffAlertDeps = { ...messaging, mailer, webOrigin };
 
+  await jobs.work(accountEmailJob, async (data) => {
+    const outcome = await sendAccountEmail({ db, mailer, webOrigin }, data);
+    logger.info({ kind: data.kind, outcome }, 'Account email');
+  });
+
   await jobs.work(staffEmailJob, async (data) => {
     const outcome = await sendStaffEmail(alerts, data);
     logger.info({ event: data.event, membershipId: data.membershipId, outcome }, 'Staff email');
@@ -120,9 +127,9 @@ export async function registerHandlers({
     else logger.info(details, 'Emergency call-out');
   });
 
-  await jobs.work(systemPingJob, async (data) => {
-    const lagMs = Date.now() - new Date(data.sentAt).getTime();
-    logger.debug({ lagMs }, 'Queue ping');
+  // Finishing is the point: the platform console and /metrics read when this last happened.
+  await jobs.work(systemPingJob, async () => {
+    logger.debug('Queue ping');
   });
 
   await jobs.work(identityPurgeJob, async () => {
@@ -223,6 +230,7 @@ export async function registerHandlers({
 
 /** Recurring jobs. Called once at worker start; re-registering replaces the schedule. */
 export async function registerSchedules(jobs: JobQueue): Promise<void> {
+  await jobs.schedule(systemPingJob, '* * * * *', {});
   await jobs.schedule(identityPurgeJob, '17 * * * *', {});
   await jobs.schedule(calendarReconcileJob, '*/10 * * * *', {});
   await jobs.schedule(evidencePurgeJob, '41 3 * * *', {});

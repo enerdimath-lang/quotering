@@ -235,13 +235,10 @@ export function createGoogleCalendar(options: GoogleCalendarOptions): CalendarPr
 
     async upsert(credential, event, externalId) {
       const access = await accessToken(credential.refreshToken);
-      const calendar = encodeURIComponent(credential.calendarId);
-      const response = await send(
-        externalId
-          ? `${GOOGLE_API}/calendars/${calendar}/events/${encodeURIComponent(externalId)}`
-          : `${GOOGLE_API}/calendars/${calendar}/events`,
-        {
-          method: externalId ? 'PUT' : 'POST',
+      const entries = `${GOOGLE_API}/calendars/${encodeURIComponent(credential.calendarId)}/events`;
+      const write = (method: 'PUT' | 'POST', url: string) =>
+        send(url, {
+          method,
           headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
           body: JSON.stringify({
             summary: event.title,
@@ -250,8 +247,14 @@ export function createGoogleCalendar(options: GoogleCalendarOptions): CalendarPr
             start: { dateTime: event.startsAt.toISOString(), timeZone: event.timeZone },
             end: { dateTime: event.endsAt.toISOString(), timeZone: event.timeZone },
           }),
-        },
-      );
+        });
+      let response = externalId
+        ? await write('PUT', `${entries}/${encodeURIComponent(externalId)}`)
+        : await write('POST', entries);
+      // The entry belongs to a calendar connected earlier, or was removed there: write a new one.
+      if (externalId && (response.status === 404 || response.status === 410)) {
+        response = await write('POST', entries);
+      }
       check(response, 'Saving the appointment');
       const saved = (await response.json()) as { id?: unknown };
       if (typeof saved.id !== 'string' || saved.id === '') {

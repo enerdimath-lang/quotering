@@ -24,6 +24,7 @@ import { Link, useSearchParams } from 'react-router';
 import { apiRequest } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { formatVisit, STATUS_TONES, SYNC_TONES, todayLocal } from '../../lib/schedule';
+import { LIST_REFRESH_MS } from '../../lib/queryClient';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 
@@ -54,6 +55,7 @@ export function SchedulePage() {
   const list = useQuery({
     queryKey: key('appointments', 'list', from, status ?? 'all'),
     enabled: allowed,
+    refetchInterval: LIST_REFRESH_MS,
     queryFn: ({ signal }) =>
       apiRequest(`${base}/appointments?from=${from}&days=7${status ? `&status=${status}` : ''}`, {
         schema: appointmentListSchema,

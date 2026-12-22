@@ -3,14 +3,20 @@ import {
   and,
   desc,
   eq,
+  gt,
   inArray,
+  isNull,
+  lte,
   newId,
+  or,
   schema,
   sql,
   withTenant,
   type Tx,
 } from '@quotering/db';
 import {
+  decodeCursor,
+  encodeCursor,
   MAX_QUOTE_TOTAL_CENTS,
   quoteTotals,
   type CreateQuoteRequest,
@@ -23,7 +29,8 @@ import {
   type SendQuoteResponse,
   type StoredQuoteStatus,
 } from '@quotering/shared';
-import { conflict, notFound, ruleViolation } from '../errors';
+import { z } from 'zod';
+import { badRequest, conflict, notFound, ruleViolation } from '../errors';
 import { recordAudit } from '../identity/audit';
 import { recordOutboundEvent } from '../integrations/events';
 import { clock } from '../identity/context';
@@ -98,7 +105,7 @@ function toQuote(
     leadId: quote.leadId,
     contactId: quote.contactId,
     contactName: row.contactName,
-    currency: context.currency,
+    currency: quote.currency ?? context.currency,
     version: quote.currentVersion,
     totalCents: row.totalCents,
     needsApproval: overLimit(row.totalCents, context.threshold) && !approved,
@@ -175,14 +182,30 @@ async function addVersion(
 
 // ---- Reading ----
 
+const quoteCursorSchema = z.object({ t: z.iso.datetime(), id: z.uuid() });
+const QUOTES_PER_PAGE = 50;
+
 export async function listQuotes(
   deps: QuoteDeps,
   actor: TenantActor,
-  filter: { status?: QuoteStatus | undefined; leadId?: string | undefined },
-): Promise<{ items: Quote[] }> {
+  filter: {
+    status?: QuoteStatus | undefined;
+    leadId?: string | undefined;
+    /** Part of the customer's name, or a quote number. */
+    q?: string | undefined;
+    cursor?: string | undefined;
+  },
+): Promise<{ items: Quote[]; nextCursor: string | null }> {
   const now = clock(deps);
+  const cursor = filter.cursor ? decodeCursor(filter.cursor, quoteCursorSchema) : null;
+  if (filter.cursor && !cursor) throw badRequest('The cursor is not valid');
+  const search = filter.q?.trim() ?? '';
+  const number = /^#?(\d{1,9})$/.exec(search)?.[1];
+  const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  // Compared in whole milliseconds, which is all a cursor can carry.
+  const changed = sql`date_trunc('milliseconds', ${quotes.updatedAt})`;
   return withTenant(deps.db, actor.tenantId, async (tx) => {
-    // "Expired" is a sent quote past its date, so it is filtered after reading.
+    // "Expired" is a sent quote past its date.
     const stored: StoredQuoteStatus | undefined =
       filter.status === 'expired' ? 'sent' : filter.status;
     const rows = await selectQuotes(tx, actor.tenantId)
@@ -190,15 +213,33 @@ export async function listQuotes(
         and(
           eq(quotes.tenantId, actor.tenantId),
           stored ? eq(quotes.status, stored) : undefined,
+          filter.status === 'expired' ? lte(quotes.validUntil, now) : undefined,
+          filter.status === 'sent'
+            ? or(isNull(quotes.validUntil), gt(quotes.validUntil, now))
+            : undefined,
           filter.leadId ? eq(quotes.leadId, filter.leadId) : undefined,
+          search === ''
+            ? undefined
+            : or(
+                sql`${contacts.name} ilike ${pattern}`,
+                number ? eq(quotes.number, Number(number)) : undefined,
+              ),
+          cursor
+            ? sql`(${changed}, ${quotes.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`
+            : undefined,
         ),
       )
-      .orderBy(desc(quotes.updatedAt))
-      .limit(200);
+      .orderBy(desc(changed), desc(quotes.id))
+      .limit(QUOTES_PER_PAGE + 1);
     const shared = await context(tx, actor.tenantId, now);
-    const items = rows.map((row) => toQuote(row, shared));
+    const page = rows.slice(0, QUOTES_PER_PAGE);
+    const last = page.at(-1)?.quote;
     return {
-      items: filter.status ? items.filter((item) => item.status === filter.status) : items,
+      items: page.map((row) => toQuote(row, shared)),
+      nextCursor:
+        rows.length > page.length && last
+          ? encodeCursor({ t: last.updatedAt.toISOString(), id: last.id })
+          : null,
     };
   });
 }
@@ -286,6 +327,7 @@ export async function createQuote(
       contactId: lead.contactId,
       status: 'draft',
       currentVersion: 1,
+      currency: pricing.currency,
       idempotencyKey: input.idempotencyKey,
       createdByUserId: actor.userId,
       createdAt: now,
@@ -586,7 +628,8 @@ async function publicView(
   ) {
     throw notFound('Quote');
   }
-  const currency = (await readProfileRow(tx, found.tenantId))?.currency ?? null;
+  const currency =
+    row.quote.currency ?? (await readProfileRow(tx, found.tenantId))?.currency ?? null;
   return {
     quote: row.quote,
     view: {

@@ -1,9 +1,4 @@
-import {
-  AFTER_HOURS_BEHAVIOURS,
-  AI_LANGUAGES,
-  AI_TONES,
-  aiSettingsResponseSchema,
-} from '@quotering/shared';
+import { AI_LANGUAGES, AI_TONES, aiSettingsResponseSchema } from '@quotering/shared';
 import {
   Alert,
   Button,
@@ -17,10 +12,9 @@ import {
   TextField,
 } from '@quotering/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
-import { amountToText, parseAmount } from '../../lib/money';
 import { can, NoAccess } from '../../lib/session';
 import { blankToNull, useTenantApi } from '../../lib/tenantApi';
 
@@ -34,18 +28,12 @@ const LANGUAGE_LABELS: Record<(typeof AI_LANGUAGES)[number], string> = {
   es: 'Spanish',
   fr: 'French',
 };
-const AFTER_HOURS_LABELS: Record<(typeof AFTER_HOURS_BEHAVIOURS)[number], string> = {
-  take_message: 'Take a message for the next working day',
-  offer_booking: 'Offer to book an appointment',
-  emergencies_only: 'Handle emergencies only',
-};
 
 export function AssistantPage() {
   const { membership, base, key } = useTenantApi();
   const queryClient = useQueryClient();
   const allowed = can(membership, 'settings:read');
   const canEdit = can(membership, 'ai:configure');
-  const [thresholdError, setThresholdError] = useState<string | undefined>();
 
   const settings = useQuery({
     queryKey: key('ai-settings'),
@@ -65,26 +53,22 @@ export function AssistantPage() {
   if (!allowed) return <NoAccess />;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const stored = settings.data;
+    if (!stored) return;
     const values = formValues(event.currentTarget);
-    const thresholdText = (values.highValueThreshold ?? '').trim();
-    const threshold = thresholdText === '' ? null : parseAmount(thresholdText);
-    if (thresholdText !== '' && threshold === null) {
-      setThresholdError('Enter an amount such as 2500');
-      return;
-    }
-    setThresholdError(undefined);
     save.mutate({
+      // Nothing uses these four yet, so they are not shown. What was stored is kept.
+      maySharePrices: stored.maySharePrices,
+      mayOfferBooking: stored.mayOfferBooking,
+      afterHours: stored.afterHours,
+      highValueThresholdCents: stored.highValueThresholdCents,
       enabled: values.enabled === 'on',
       followUpAfterHours: values.followUpAfterHours ? Number(values.followUpAfterHours) : null,
       assistantName: values.assistantName,
       tone: values.tone,
       greeting: blankToNull(values.greeting),
       languages: AI_LANGUAGES.filter((language) => values[`language-${language}`] === 'on'),
-      maySharePrices: values.maySharePrices === 'on',
-      mayOfferBooking: values.mayOfferBooking === 'on',
-      afterHours: values.afterHours,
       handoffAfterMisunderstandings: Number(values.handoffAfterMisunderstandings),
-      highValueThresholdCents: threshold,
       businessFacts: values.businessFacts ?? '',
     });
   };
@@ -135,15 +119,6 @@ export function AssistantPage() {
                   options={AI_TONES.map((value) => ({ value, label: TONE_LABELS[value] }))}
                 />
                 <SelectField
-                  label="Outside opening hours"
-                  name="afterHours"
-                  defaultValue={settings.data.afterHours}
-                  options={AFTER_HOURS_BEHAVIOURS.map((value) => ({
-                    value,
-                    label: AFTER_HOURS_LABELS[value],
-                  }))}
-                />
-                <SelectField
                   label="Hand over to a person after"
                   name="handoffAfterMisunderstandings"
                   defaultValue={String(settings.data.handoffAfterMisunderstandings)}
@@ -164,18 +139,6 @@ export function AssistantPage() {
                     })),
                   ]}
                   hint="One reminder at most, and never during quiet hours."
-                />
-                <TextField
-                  label="Send larger jobs to a person above"
-                  name="highValueThreshold"
-                  inputMode="decimal"
-                  defaultValue={
-                    settings.data.highValueThresholdCents === null
-                      ? ''
-                      : amountToText(settings.data.highValueThresholdCents)
-                  }
-                  hint="Optional. An estimate above this amount is reviewed by your team."
-                  error={thresholdError ?? errors.highValueThresholdCents}
                 />
               </div>
               <TextAreaField
@@ -207,19 +170,6 @@ export function AssistantPage() {
                   />
                 ))}
                 {errors.languages ? <p className="qr-field__error">{errors.languages}</p> : null}
-              </fieldset>
-              <fieldset className="qr-fieldset">
-                <legend>The assistant may</legend>
-                <CheckboxField
-                  label="Share prices from the pricebook"
-                  name="maySharePrices"
-                  defaultChecked={settings.data.maySharePrices}
-                />
-                <CheckboxField
-                  label="Offer appointment times"
-                  name="mayOfferBooking"
-                  defaultChecked={settings.data.mayOfferBooking}
-                />
               </fieldset>
             </fieldset>
             {canEdit ? (

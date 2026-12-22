@@ -1,4 +1,5 @@
 import {
+  accountEmailJob,
   createLogger,
   identityPurgeJob,
   JobQueue,
@@ -16,6 +17,7 @@ import { registerHandlers } from '../src/handlers';
 let jobs: JobQueue;
 const pool = createPool(testUrls().appUrl, { max: 2 });
 const db = createDatabase(pool);
+const mailer = new MemoryMailer();
 const logger = createLogger({ name: 'worker-test', level: 'silent' });
 
 beforeAll(async () => {
@@ -40,7 +42,7 @@ describe('worker', () => {
       logger,
       db,
       sender: new MockSender(),
-      mailer: new MemoryMailer(),
+      mailer,
       whatsappEnabled: false,
       ai: new MockAiProvider(),
       calendar: null,
@@ -52,16 +54,32 @@ describe('worker', () => {
       crm: null,
       integrationKey: null,
     });
-    await jobs.enqueue(systemPingJob, { sentAt: new Date().toISOString() });
-    await vi.waitFor(
-      () =>
-        expect(debug).toHaveBeenCalledWith(
-          expect.objectContaining({ lagMs: expect.any(Number) }),
-          'Queue ping',
-        ),
-      { timeout: 10_000 },
-    );
+    await jobs.enqueue(systemPingJob, {});
+    await vi.waitFor(() => expect(debug).toHaveBeenCalledWith('Queue ping'), { timeout: 10_000 });
   });
+
+  it('emails a link that was not in the queue, and tries again when the mail server fails', async () => {
+    const userId = newId();
+    const email = `mail-${userId}@example.test`;
+    await withAdmin((admin) =>
+      admin.query(
+        "insert into users (id, email, name, password_hash) values ($1, $2, 'Mail Test', 'x')",
+        [userId, email],
+      ),
+    );
+    const failing = vi.spyOn(mailer, 'send').mockRejectedValueOnce(new Error('mail server down'));
+    await jobs.enqueue(accountEmailJob, {
+      kind: 'verify_email',
+      id: userId,
+      tenantId: null,
+      requestedAt: new Date().toISOString(),
+    });
+    await vi.waitFor(() => expect(mailer.last(email)?.text).toContain('/verify-email?token='), {
+      timeout: 40_000,
+      interval: 250,
+    });
+    expect(failing.mock.calls.length).toBeGreaterThanOrEqual(2);
+  }, 45_000);
 
   it('removes expired sessions and leaves live ones', async () => {
     const userId = newId();

@@ -92,6 +92,13 @@
       "when": 1797932496335,
       "tag": "0012_fix_first",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797935505744,
+      "tag": "0013_quote_currency",
+      "breakpoints": true
     }
   ]
 }

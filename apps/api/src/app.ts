@@ -11,7 +11,6 @@ import {
   type MfaDeps,
   type JobQueue,
   type Logger,
-  type Mailer,
   createAiProvider,
   createCalendar,
   createFileStorage,
@@ -74,7 +73,6 @@ export interface AppDependencies {
   pool: pg.Pool;
   db: Database;
   jobs: JobQueue;
-  mailer: Mailer;
   /** Sends text messages. Defaults to what the configuration asks for. */
   sender?: ChannelSender;
   /** The external calendar service. Defaults to what the configuration provides. */
@@ -141,7 +139,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   app.decorate('deps', deps);
   app.decorate('identity', {
     db: deps.db,
-    mailer: deps.mailer,
+    jobs: deps.enqueuer ?? deps.jobs,
     logger: deps.logger,
     webOrigin: config.WEB_ORIGIN,
     secretsKey: createIntegrations(config).credentialsKey,

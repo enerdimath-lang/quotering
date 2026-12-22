@@ -6,16 +6,13 @@ import { recordAudit } from './audit';
 import { createMfaChallenge, verifyMfaChallenge, type MfaDeps } from './mfa';
 import {
   clock,
-  RESET_PASSWORD_TTL_MS,
-  sendMailSafely,
+  queueAccountEmail,
   SESSION_ABSOLUTE_MS,
   SESSION_IDLE_MS,
   SESSION_TOUCH_INTERVAL_MS,
-  VERIFY_EMAIL_TTL_MS,
   type IdentityDeps,
   type RequestMeta,
 } from './context';
-import { mailTemplates } from './mailer';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './passwords';
 import { generateToken, hashToken, ipPrefix } from './tokens';
 
@@ -97,37 +94,6 @@ async function insertSession(
   return { token, sessionId, expiresAt };
 }
 
-async function issueEmailToken(
-  deps: IdentityDeps,
-  userId: string,
-  purpose: 'verify_email' | 'reset_password',
-  ttlMs: number,
-): Promise<string> {
-  const token = generateToken();
-  const now = clock(deps);
-  await deps.db.transaction(async (tx) => {
-    // A new link replaces older unused ones for the same purpose.
-    await tx
-      .update(authTokens)
-      .set({ usedAt: now })
-      .where(
-        and(
-          eq(authTokens.userId, userId),
-          eq(authTokens.purpose, purpose),
-          isNull(authTokens.usedAt),
-        ),
-      );
-    await tx.insert(authTokens).values({
-      id: newId(),
-      userId,
-      purpose,
-      tokenHash: hashToken(token),
-      expiresAt: new Date(now.getTime() + ttlMs),
-    });
-  });
-  return token;
-}
-
 /** Marks a token used and returns its user, or null when it is unknown, expired or already used. */
 async function consumeEmailToken(
   tx: Parameters<Parameters<IdentityDeps['db']['transaction']>[0]>[0],
@@ -150,15 +116,6 @@ async function consumeEmailToken(
   return row?.userId ?? null;
 }
 
-async function sendVerification(
-  deps: IdentityDeps,
-  user: { id: string; email: string },
-): Promise<void> {
-  const token = await issueEmailToken(deps, user.id, 'verify_email', VERIFY_EMAIL_TTL_MS);
-  const link = `${deps.webOrigin}/verify-email?token=${encodeURIComponent(token)}`;
-  await sendMailSafely(deps, () => deps.mailer.send(mailTemplates.verifyEmail(user.email, link)));
-}
-
 /**
  * Creates a user, their business and an owner membership in one transaction, and signs them in.
  *
@@ -177,14 +134,12 @@ export async function register(
   const userId = newId();
   const tenantId = newId();
 
-  const existing = await deps.db
+  const [existing] = await deps.db
     .select({ id: users.id })
     .from(users)
     .where(eq(users.email, input.email));
-  if (existing.length > 0) {
-    await sendMailSafely(deps, () =>
-      deps.mailer.send(mailTemplates.alreadyRegistered(input.email, `${deps.webOrigin}/login`)),
-    );
+  if (existing) {
+    await queueAccountEmail(deps, { kind: 'already_registered', id: existing.id });
     throw conflict('An account with this email already exists. Sign in instead.');
   }
 
@@ -214,6 +169,7 @@ export async function register(
           targetId: tenantId,
           ipPrefix: ipPrefix(meta.ip),
         });
+        await queueAccountEmail(deps, { kind: 'verify_email', id: userId }, tx);
         return insertSession(tx, userId, meta, now);
       });
     } catch (error) {
@@ -227,7 +183,6 @@ export async function register(
   }
   if (!session) throw new Error('Could not allocate a unique slug');
 
-  await sendVerification(deps, { id: userId, email: input.email });
   return { session, userId, tenantId };
 }
 
@@ -430,9 +385,7 @@ export async function revokeSession(
 export async function requestPasswordReset(deps: IdentityDeps, email: string): Promise<void> {
   const [user] = await deps.db.select().from(users).where(eq(users.email, email));
   if (!user || user.status !== 'active') return;
-  const token = await issueEmailToken(deps, user.id, 'reset_password', RESET_PASSWORD_TTL_MS);
-  const link = `${deps.webOrigin}/reset-password?token=${encodeURIComponent(token)}`;
-  await sendMailSafely(deps, () => deps.mailer.send(mailTemplates.resetPassword(user.email, link)));
+  await queueAccountEmail(deps, { kind: 'reset_password', id: user.id });
 }
 
 /** Sets a new password from an emailed link and signs the user out everywhere. */
@@ -509,7 +462,7 @@ export async function resendVerification(
   user: AuthenticatedUser,
 ): Promise<void> {
   if (user.emailVerified) return;
-  await sendVerification(deps, user);
+  await queueAccountEmail(deps, { kind: 'verify_email', id: user.id });
 }
 
 /** Housekeeping: removes expired sessions and spent tokens. Run on a schedule by the worker. */

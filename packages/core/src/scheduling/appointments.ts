@@ -2,6 +2,7 @@ import {
   aliasedTable,
   and,
   asc,
+  desc,
   eq,
   gt,
   inArray,
@@ -9,6 +10,7 @@ import {
   ne,
   newId,
   schema,
+  sql,
   withTenant,
   type Tx,
 } from '@quotering/db';
@@ -428,8 +430,28 @@ async function loadDetail(tx: Tx, tenantId: string, row: Row): Promise<Appointme
       answers = buildBrief(state.state, service).answers;
     }
   }
+  const visitNotes = await tx
+    .select({
+      id: timelineEvents.id,
+      text: sql<string>`${timelineEvents.data}->>'text'`,
+      authorName: users.name,
+      createdAt: timelineEvents.createdAt,
+    })
+    .from(timelineEvents)
+    .leftJoin(users, eq(users.id, timelineEvents.actorUserId))
+    .where(
+      and(
+        eq(timelineEvents.tenantId, tenantId),
+        eq(timelineEvents.contactId, appointment.contactId),
+        eq(timelineEvents.type, 'note_added'),
+        sql`${timelineEvents.data}->>'appointmentId' = ${appointment.id}`,
+      ),
+    )
+    .orderBy(desc(timelineEvents.createdAt), desc(timelineEvents.id))
+    .limit(100);
   return {
     appointment: toAppointment(row),
+    visitNotes: visitNotes.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
     brief: {
       phone: identities.find((identity) => identity.kind === 'phone')?.value ?? null,
       email: identities.find((identity) => identity.kind === 'email')?.value ?? null,
@@ -449,6 +471,33 @@ export async function getAppointment(
   return withTenant(deps.db, actor.tenantId, async (tx) =>
     loadDetail(tx, actor.tenantId, await readAppointment(tx, actor, appointmentId, canReadAll)),
   );
+}
+
+/**
+ * Writes a note about a visit. It is listed with the visit and on the lead's timeline. A technician
+ * can write one only for their own visits, and sees none of the lead's other notes.
+ */
+export async function addVisitNote(
+  deps: SchedulingDeps,
+  actor: TenantActor,
+  appointmentId: string,
+  text: string,
+  canReadAll: boolean,
+): Promise<AppointmentDetail> {
+  return withTenant(deps.db, actor.tenantId, async (tx) => {
+    const row = await readAppointment(tx, actor, appointmentId, canReadAll);
+    await tx.insert(timelineEvents).values({
+      id: newId(),
+      tenantId: actor.tenantId,
+      contactId: row.appointment.contactId,
+      leadId: row.appointment.leadId,
+      type: 'note_added',
+      actorUserId: actor.userId,
+      data: { text, appointmentId },
+      createdAt: clock(deps),
+    });
+    return loadDetail(tx, actor.tenantId, row);
+  });
 }
 
 // ---- Rules ----

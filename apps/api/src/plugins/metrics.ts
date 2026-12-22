@@ -43,7 +43,7 @@ export class MetricsRegistry {
     this.series.set(key, entry);
   }
 
-  render(queues: readonly QueueStatus[]): string {
+  render(queues: readonly QueueStatus[], workerSeenAt: Date | null): string {
     const lines: string[] = [
       '# HELP quotering_http_requests_total HTTP requests handled.',
       '# TYPE quotering_http_requests_total counter',
@@ -77,6 +77,11 @@ export class MetricsRegistry {
         lines.push(`quotering_jobs{queue="${label(queue.name)}",state="${state}"} ${queue[state]}`);
       }
     }
+    lines.push(
+      '# HELP quotering_worker_last_seen_timestamp_seconds When a worker last answered. 0 for never.',
+      '# TYPE quotering_worker_last_seen_timestamp_seconds gauge',
+      `quotering_worker_last_seen_timestamp_seconds ${Math.floor((workerSeenAt?.getTime() ?? 0) / 1000)}`,
+    );
     lines.push(
       '# HELP quotering_process_uptime_seconds Seconds since this process started.',
       '# TYPE quotering_process_uptime_seconds gauge',

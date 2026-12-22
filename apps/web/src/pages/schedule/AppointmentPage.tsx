@@ -17,13 +17,16 @@ import {
   LoadingState,
   PageHeader,
   SelectField,
+  TextAreaField,
   TextField,
 } from '@quotering/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, apiRequest } from '../../lib/api';
+import { AddressLink, PhoneLink } from '../../lib/contact';
 import { errorMessage } from '../../lib/forms';
+import { formatDateTime } from '../../lib/format';
 import { formatVisit, STATUS_TONES, SYNC_TONES } from '../../lib/schedule';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
@@ -40,6 +43,7 @@ export function AppointmentPage() {
   const [moving, setMoving] = useState(false);
   const [time, setTime] = useState<TimeChoice>({ startsAt: null, technicianMembershipId: null });
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [approver, setApprover] = useState('');
   // Read once when the page opens: whether the visit has started by now.
   const [openedAt] = useState(() => Date.now());
@@ -89,6 +93,20 @@ export function AppointmentPage() {
     onSuccess: invalidate,
   });
 
+  const addNote = useMutation({
+    mutationFn: (text: string) =>
+      apiRequest(`${base}/appointments/${appointmentId}/notes`, {
+        method: 'POST',
+        body: { text },
+        schema: appointmentDetailSchema,
+      }),
+    onSuccess: (data) => {
+      setNote('');
+      queryClient.setQueryData(key('appointments', 'detail', appointmentId), data);
+      return queryClient.invalidateQueries({ queryKey: key('leads') });
+    },
+  });
+
   if (!allowed) return <NoAccess />;
   const link = (to: string) => `/t/${membership.tenantId}/${to}`;
   if (detail.isPending) return <LoadingState label="Loading visit" />;
@@ -106,7 +124,7 @@ export function AppointmentPage() {
     );
   }
 
-  const { appointment, brief } = detail.data;
+  const { appointment, brief, visitNotes } = detail.data;
   const upcoming = appointment.status === 'scheduled' || appointment.status === 'pending_approval';
   const started = new Date(appointment.startsAt).getTime() <= openedAt;
   const busy = act.isPending || retry.isPending;
@@ -161,11 +179,16 @@ export function AppointmentPage() {
           <dd>{appointment.technicianName ?? 'Not chosen yet'}</dd>
           <dt>Address</dt>
           <dd>
-            {[appointment.address, appointment.postalCode].filter(Boolean).join(', ') ||
-              'Not given'}
+            {appointment.address || appointment.postalCode ? (
+              <AddressLink
+                address={[appointment.address, appointment.postalCode].filter(Boolean).join(', ')}
+              />
+            ) : (
+              'Not given'
+            )}
           </dd>
           <dt>Phone</dt>
-          <dd>{brief.phone ?? 'Not given'}</dd>
+          <dd>{brief.phone ? <PhoneLink phone={brief.phone} /> : 'Not given'}</dd>
           {brief.email ? (
             <>
               <dt>Email</dt>
@@ -205,6 +228,48 @@ export function AppointmentPage() {
       </Card>
 
       {appointment.leadId ? <EvidenceSection leadId={appointment.leadId} /> : null}
+
+      <Card title="Notes from the visit">
+        <div className="qr-stack">
+          {visitNotes.length === 0 ? (
+            <p className="qr-muted">No notes yet.</p>
+          ) : (
+            <ul className="qr-stack" style={{ listStyle: 'none', padding: 0 }}>
+              {visitNotes.map((item) => (
+                <li key={item.id}>
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{item.text}</div>
+                  <div className="qr-muted">
+                    {item.authorName ?? 'A former team member'}, {formatDateTime(item.createdAt)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form
+            className="qr-form"
+            aria-label="Add a note"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (note.trim() !== '') addNote.mutate(note.trim());
+            }}
+          >
+            {addNote.isError ? <Alert tone="danger">{errorMessage(addNote.error)}</Alert> : null}
+            <TextAreaField
+              label="Note"
+              rows={3}
+              maxLength={2000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              hint="For the team. The customer does not see it."
+            />
+            <div>
+              <Button type="submit" loading={addNote.isPending}>
+                Save note
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Card>
 
       <Card title="What the customer asked for">
         {brief.request || brief.summary || brief.answers.length > 0 ? (

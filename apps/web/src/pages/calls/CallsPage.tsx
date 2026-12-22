@@ -21,6 +21,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { apiRequest } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
+import { LIST_REFRESH_MS } from '../../lib/queryClient';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 
@@ -68,6 +69,7 @@ export function CallsPage() {
   const calls = useInfiniteQuery({
     queryKey: key('calls', status ?? 'all'),
     enabled: allowed,
+    refetchInterval: LIST_REFRESH_MS,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
       const query = new URLSearchParams();

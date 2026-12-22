@@ -1,4 +1,5 @@
 import {
+  inboxCountsSchema,
   okResponseSchema,
   ROLE_LABELS,
   roleHasPermission,
@@ -6,11 +7,13 @@ import {
   type MembershipSummary,
   type MeResponse,
 } from '@quotering/shared';
-import { Button, LoadingState, SkipLink } from '@quotering/ui';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Suspense } from 'react';
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { Badge, Button, LoadingState, SkipLink } from '@quotering/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Suspense, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { apiRequest } from '../lib/api';
+import { ErrorBoundary } from '../lib/ErrorBoundary';
+import { LIST_REFRESH_MS } from '../lib/queryClient';
 import { ME_KEY, useSession } from '../lib/session';
 
 export interface NavItem {
@@ -126,6 +129,21 @@ export function buildNavigation(
   return sections;
 }
 
+/** How many conversations have messages nobody has read. Says nothing when there are none. */
+function UnreadBadge({ tenantId }: { tenantId: string }) {
+  const counts = useQuery({
+    queryKey: ['tenant', tenantId, 'conversations', 'counts'],
+    refetchInterval: LIST_REFRESH_MS,
+    queryFn: ({ signal }) =>
+      apiRequest(`/api/v1/t/${tenantId}/conversations/counts`, {
+        schema: inboxCountsSchema,
+        signal,
+      }),
+  });
+  const unread = counts.data?.unread ?? 0;
+  return unread > 0 ? <Badge tone="info">{unread} new</Badge> : null;
+}
+
 export function AppLayout() {
   const session = useSession();
   const { me } = session;
@@ -134,6 +152,8 @@ export function AppLayout() {
   const queryClient = useQueryClient();
   const membership = me.memberships.find((m) => m.tenantId === tenantId) ?? me.memberships[0];
   const navigation = buildNavigation(me, membership);
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const signOut = useMutation({
     mutationFn: () =>
@@ -148,10 +168,22 @@ export function AppLayout() {
   return (
     <div className="qr-shell">
       <SkipLink />
-      <aside className="qr-shell__sidebar">
-        <NavLink to="/" className="qr-shell__brand">
-          QuoteRing
-        </NavLink>
+      <aside className="qr-shell__sidebar" data-open={menuOpen}>
+        <div className="qr-shell__top">
+          <NavLink to="/" className="qr-shell__brand">
+            QuoteRing
+          </NavLink>
+          <span className="qr-shell__menu">
+            <Button
+              size="sm"
+              aria-expanded={menuOpen}
+              aria-controls="main-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              Menu
+            </Button>
+          </span>
+        </div>
 
         {me.memberships.length > 1 && membership ? (
           <div className="qr-field">
@@ -173,7 +205,7 @@ export function AppLayout() {
           </div>
         ) : null}
 
-        <nav aria-label="Main">
+        <nav aria-label="Main" id="main-menu">
           {navigation.map((section) => (
             <div key={section.title}>
               <p className="qr-nav__section" id={`nav-${section.title}`}>
@@ -182,8 +214,16 @@ export function AppLayout() {
               <ul className="qr-nav" aria-labelledby={`nav-${section.title}`}>
                 {section.items.map((item) => (
                   <li key={item.to}>
-                    <NavLink to={item.to} end={item.end ?? false} className="qr-nav__link">
+                    <NavLink
+                      to={item.to}
+                      end={item.end ?? false}
+                      className="qr-nav__link"
+                      onClick={() => setMenuOpen(false)}
+                    >
                       {item.label}
+                      {membership && item.to === `/t/${membership.tenantId}/inbox` ? (
+                        <UnreadBadge tenantId={membership.tenantId} />
+                      ) : null}
                     </NavLink>
                   </li>
                 ))}
@@ -197,7 +237,7 @@ export function AppLayout() {
             <div>{me.user.name}</div>
             {membership ? <div className="qr-muted">{ROLE_LABELS[membership.role]}</div> : null}
           </div>
-          <NavLink to="/account" className="qr-nav__link">
+          <NavLink to="/account" className="qr-nav__link" onClick={() => setMenuOpen(false)}>
             Account and security
           </NavLink>
           <Button size="sm" loading={signOut.isPending} onClick={() => signOut.mutate()}>
@@ -207,9 +247,12 @@ export function AppLayout() {
       </aside>
       <main id="main-content" className="qr-shell__main" tabIndex={-1}>
         <div className="qr-shell__content">
-          <Suspense fallback={<LoadingState label="Loading page" />}>
-            <Outlet context={session} />
-          </Suspense>
+          {/* Keyed by address, so opening another page leaves a broken one behind. */}
+          <ErrorBoundary key={pathname}>
+            <Suspense fallback={<LoadingState label="Loading page" />}>
+              <Outlet context={session} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </main>
     </div>

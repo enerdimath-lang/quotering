@@ -85,6 +85,11 @@ export const mailTemplates = {
     subject: `You have been invited to ${tenantName} on QuoteRing`,
     text: `You have been invited to join ${tenantName} on QuoteRing as ${roleLabel}. Open this link to accept. It expires in 7 days.\n\n${link}${footer}`,
   }),
+  twoStepReset: (to: string, link: string): Mail => ({
+    to,
+    subject: 'Two-step sign-in was turned off for your account',
+    text: `QuoteRing support turned off two-step sign-in for your account, because you asked for help after losing your authenticator app. You were signed out everywhere, and now sign in with your password only. Set up the app again here.\n\n${link}\n\nIf you did not ask for this, reset your password now and contact us.\n\nQuoteRing`,
+  }),
   alreadyRegistered: (to: string, link: string): Mail => ({
     to,
     subject: 'You already have a QuoteRing account',

@@ -17,7 +17,6 @@ import {
   decodeCursor,
   encodeCursor,
   manageableRoles,
-  ROLE_LABELS,
   roleHasPermission,
   type AuditEvent,
   type Invitation,
@@ -44,13 +43,12 @@ import { uniqueViolation, type AuthenticatedUser, type NewSession } from './auth
 import {
   clock,
   INVITATION_TTL_MS,
-  sendMailSafely,
+  queueAccountEmail,
   SESSION_ABSOLUTE_MS,
   SESSION_IDLE_MS,
   type IdentityDeps,
   type RequestMeta,
 } from './context';
-import { mailTemplates } from './mailer';
 import { hashPassword, passwordProblem } from './passwords';
 import { generateToken, hashToken, ipPrefix } from './tokens';
 
@@ -344,6 +342,26 @@ export async function listInvitations(
   return rows.map(toInvitation);
 }
 
+/**
+ * Refuses until the person has shown the email address is theirs. Otherwise anybody could open an
+ * account in someone else's name and write to strangers from it.
+ */
+export async function assertEmailConfirmed(
+  tx: Tx,
+  actor: Pick<TenantActor, 'userId'>,
+  action: string,
+): Promise<void> {
+  const [user] = await tx
+    .select({ verifiedAt: users.emailVerifiedAt })
+    .from(users)
+    .where(eq(users.id, actor.userId));
+  if (!user?.verifiedAt) {
+    throw ruleViolation(
+      `Confirm your email address before you ${action}. The link was emailed to you, and the overview page can send another.`,
+    );
+  }
+}
+
 export async function createInvitation(
   deps: IdentityDeps,
   actor: TenantActor,
@@ -353,8 +371,8 @@ export async function createInvitation(
     throw forbidden('Only an owner can invite another owner');
   }
   const now = clock(deps);
-  const token = generateToken();
   const invitation = await withTenant(deps.db, actor.tenantId, async (tx) => {
+    await assertEmailConfirmed(tx, actor, 'invite people');
     const existingMember = await tx
       .select({ id: memberships.id })
       .from(memberships)
@@ -388,7 +406,8 @@ export async function createInvitation(
             tenantId: actor.tenantId,
             email: input.email,
             role: input.role,
-            tokenHash: hashToken(token),
+            // Matches no link. The worker makes the real one when it sends the email.
+            tokenHash: hashToken(generateToken()),
             invitedByUserId: actor.userId,
             expiresAt: new Date(now.getTime() + INVITATION_TTL_MS),
           })
@@ -403,6 +422,11 @@ export async function createInvitation(
         targetId: row.id,
         metadata: { role: input.role },
       });
+      await queueAccountEmail(
+        deps,
+        { kind: 'invitation', id: row.id, tenantId: actor.tenantId },
+        tx,
+      );
       return row;
     } catch (error) {
       if (uniqueViolation(error) === 'invitations_open_unique') {
@@ -412,12 +436,6 @@ export async function createInvitation(
     }
   });
 
-  const link = `${deps.webOrigin}/invite?token=${encodeURIComponent(token)}`;
-  await sendMailSafely(deps, () =>
-    deps.mailer.send(
-      mailTemplates.invitation(input.email, link, actor.tenantName, ROLE_LABELS[input.role]),
-    ),
-  );
   return toInvitation(invitation);
 }
 

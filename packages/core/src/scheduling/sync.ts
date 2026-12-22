@@ -1,4 +1,15 @@
-import { and, eq, lt, schema, sql, withPlatform, withTenant } from '@quotering/db';
+import {
+  and,
+  eq,
+  gte,
+  isNotNull,
+  lt,
+  or,
+  schema,
+  sql,
+  withPlatform,
+  withTenant,
+} from '@quotering/db';
 import type { z } from 'zod';
 import type { calendarConnectionSchema } from '@quotering/shared';
 import { badRequest, notFound, ruleViolation } from '../errors';
@@ -152,6 +163,26 @@ export async function completeCalendarConnection(
         updatedAt: now,
       })
       .where(eq(calendarConnections.tenantId, actor.tenantId));
+    // Visits booked before the calendar was connected are copied too. One cancelled while it was
+    // disconnected may still have an entry there, which is removed.
+    const upcoming = await tx
+      .update(appointments)
+      .set({ syncStatus: 'pending', syncAttempts: 0 })
+      .where(
+        and(
+          eq(appointments.tenantId, actor.tenantId),
+          gte(appointments.endsAt, now),
+          or(eq(appointments.status, 'scheduled'), isNotNull(appointments.externalEventId)),
+        ),
+      )
+      .returning({ id: appointments.id });
+    for (const { id } of upcoming) {
+      await deps.jobs.enqueue(
+        calendarSyncJob,
+        { tenantId: actor.tenantId, appointmentId: id },
+        { tx },
+      );
+    }
     await recordAudit(tx, {
       tenantId: actor.tenantId,
       actorUserId: actor.userId,

@@ -558,10 +558,15 @@ export const quoteSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 export type Quote = z.infer<typeof quoteSchema>;
-export const quoteListSchema = z.object({ items: z.array(quoteSchema) });
+export const quoteListSchema = z.object({
+  items: z.array(quoteSchema),
+  nextCursor: z.string().nullable().default(null),
+});
 export const quoteListQuerySchema = z.object({
   status: z.enum(QUOTE_STATUSES).optional(),
   leadId: idSchema.optional(),
+  q: z.string().trim().max(80).optional(),
+  cursor: z.string().max(300).optional(),
 });
 export const quoteDetailSchema = z.object({
   quote: quoteSchema,

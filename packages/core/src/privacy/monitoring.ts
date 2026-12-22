@@ -1,9 +1,10 @@
-import { and, desc, eq, gte, like, lt, schema, sql, withTenant } from '@quotering/db';
+import { and, desc, eq, gte, like, lt, schema, sql, withPlatform, withTenant } from '@quotering/db';
 import { addDays, toCsv, zonedInstant, type ReportPeriod } from '@quotering/shared';
-import { deadLetterName } from '../jobs';
-import { JOBS } from '../jobRegistry';
+import { notFound } from '../errors';
+import { deadLetterName, type JobQueue } from '../jobs';
+import { JOBS, systemPingJob } from '../jobRegistry';
 import { recordAudit } from '../identity/audit';
-import type { IdentityDeps } from '../identity/context';
+import { clock, type IdentityDeps } from '../identity/context';
 import { assertPlatformAdmin } from '../identity/platform';
 import type { AuthenticatedUser } from '../identity/auth';
 import type { TenantActor } from '../identity/tenants';
@@ -48,11 +49,64 @@ export async function jobQueueStatus(deps: Pick<IdentityDeps, 'db'>): Promise<Qu
 }
 
 export async function platformJobStatus(
-  deps: Pick<IdentityDeps, 'db'>,
+  deps: Pick<IdentityDeps, 'db' | 'now'>,
   admin: AuthenticatedUser,
-): Promise<{ items: QueueStatus[] }> {
+): Promise<{ items: QueueStatus[]; worker: { running: boolean; lastSeenAt: string | null } }> {
   assertPlatformAdmin(admin);
-  return { items: await jobQueueStatus(deps) };
+  const [items, lastSeen] = await Promise.all([jobQueueStatus(deps), workerLastSeen(deps)]);
+  return {
+    items,
+    worker: {
+      running: lastSeen !== null && clock(deps).getTime() - lastSeen.getTime() < WORKER_SILENT_MS,
+      lastSeenAt: lastSeen?.toISOString() ?? null,
+    },
+  };
+}
+
+/** A worker answers a ping every minute. After this long without one, none is running. */
+const WORKER_SILENT_MS = 5 * 60_000;
+
+/** When a worker last did the ping that is scheduled every minute. */
+export async function workerLastSeen(deps: Pick<IdentityDeps, 'db'>): Promise<Date | null> {
+  const result = await deps.db.execute(
+    sql`select extract(epoch from max(completed_on))::float8 as seen from pgboss.job
+        where name = ${systemPingJob.name} and state = 'completed'`,
+  );
+  const seen = (result.rows[0] as { seen: number | null } | undefined)?.seen ?? null;
+  return seen === null ? null : new Date(seen * 1000);
+}
+
+const RETRY_AT_ONCE = 100;
+
+/**
+ * Puts jobs that ran out of attempts back in their queue, oldest first, at most 100 at a time. Each
+ * handler checks again whether its work is still wanted, so an old reminder is not sent late.
+ */
+export async function retryDeadJobs(
+  deps: Pick<IdentityDeps, 'db' | 'now'> & { jobs: Pick<JobQueue, 'enqueue'> },
+  admin: AuthenticatedUser,
+  name: string,
+): Promise<{ retried: number }> {
+  assertPlatformAdmin(admin);
+  const job = JOBS.find((candidate) => candidate.name === name);
+  if (!job) throw notFound('Queue');
+  return withPlatform(deps.db, async (tx) => {
+    // Taken out and queued again in one transaction, so a job is never lost or doubled.
+    const taken = await tx.execute(sql`
+      delete from pgboss.job where name = ${deadLetterName(name)} and id in (
+        select id from pgboss.job
+         where name = ${deadLetterName(name)} and state = 'created'
+         order by created_on limit ${RETRY_AT_ONCE} for update skip locked)
+      returning data`);
+    const rows = taken.rows as Array<{ data: unknown }>;
+    for (const { data } of rows) await deps.jobs.enqueue(job, data, { tx });
+    await recordAudit(tx, {
+      actorUserId: admin.id,
+      action: 'platform.jobs_retried',
+      metadata: { queue: name, jobs: rows.length },
+    });
+    return { retried: rows.length };
+  });
 }
 
 // ---- The activity log ----

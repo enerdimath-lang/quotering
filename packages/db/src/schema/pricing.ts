@@ -111,6 +111,8 @@ export const quotes = pgTable(
     contactId: uuid('contact_id').notNull(),
     status: text('status').$type<StoredQuoteStatus>().notNull().default('draft'),
     currentVersion: integer('current_version').notNull().default(1),
+    /** What the amounts are in. Kept when the business later changes its currency. */
+    currency: text('currency').$type<Currency>(),
     /** The version a person approved. An approval does not carry over to a later version. */
     approvedVersion: integer('approved_version'),
     approvedByUserId: author('approved_by_user_id'),

@@ -7,10 +7,11 @@ import {
   type PlatformUser,
 } from '@quotering/shared';
 import { z } from 'zod';
-import { AppError, badRequest, forbidden, notFound } from '../errors';
+import { AppError, badRequest, forbidden, notFound, ruleViolation } from '../errors';
 import { recordAudit } from './audit';
 import type { AuthenticatedUser } from './auth';
-import { clock, type IdentityDeps } from './context';
+import { clock, queueAccountEmail, type IdentityDeps } from './context';
+import { clearMfa } from './mfa';
 
 const { phoneNumbers, users, tenants, sessions } = schema;
 
@@ -229,6 +230,7 @@ export async function listUsers(
       status: user.status as PlatformUser['status'],
       isPlatformAdmin: user.isPlatformAdmin,
       emailVerified: user.emailVerifiedAt !== null,
+      mfaEnabled: user.totpEnabledAt !== null,
       tenantCount,
       createdAt: user.createdAt.toISOString(),
     })),
@@ -270,11 +272,68 @@ export async function setUserStatus(
 }
 
 /**
+ * Turns two-step sign-in off for someone who lost their app and their recovery codes. They are
+ * signed out everywhere, still need their password, and are told by email. Another platform
+ * administrator is refused: that is done from the command line, so a stolen administrator session
+ * cannot weaken a second one.
+ */
+export async function resetTwoStep(
+  deps: IdentityDeps,
+  admin: AuthenticatedUser,
+  userId: string,
+): Promise<void> {
+  assertPlatformAdmin(admin);
+  await withPlatform(deps.db, async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+    if (!user) throw notFound('User');
+    if (user.isPlatformAdmin) {
+      throw ruleViolation(
+        'Two-step sign-in of a platform administrator can be reset only from the command line',
+      );
+    }
+    if (!user.totpEnabledAt) throw ruleViolation('This person does not use two-step sign-in');
+    await clearMfa(tx, userId, clock(deps));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await recordAudit(tx, {
+      actorUserId: admin.id,
+      action: 'platform.two_step_reset',
+      targetType: 'user',
+      targetId: userId,
+    });
+    await queueAccountEmail(deps, { kind: 'two_step_reset', id: userId }, tx);
+  });
+}
+
+/** The same from the command line, for anyone. False when no such account uses two-step sign-in. */
+export async function resetTwoStepByEmail(
+  deps: Pick<IdentityDeps, 'db' | 'now'>,
+  email: string,
+): Promise<boolean> {
+  return withPlatform(deps.db, async (tx) => {
+    const [user] = await tx
+      .select({ id: users.id, enabledAt: users.totpEnabledAt })
+      .from(users)
+      .where(eq(users.email, email.trim().toLowerCase()))
+      .for('update');
+    if (!user?.enabledAt) return false;
+    await clearMfa(tx, user.id, clock(deps));
+    await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    await recordAudit(tx, {
+      action: 'platform.two_step_reset',
+      targetType: 'user',
+      targetId: user.id,
+      metadata: { via: 'cli' },
+    });
+    return true;
+  });
+}
+
+/**
  * Grants or removes the platform role. Not exposed over HTTP: it is run from the command line by
  * someone with database access, so a compromised web session cannot create an administrator.
  */
 export async function setPlatformAdmin(
-  deps: IdentityDeps,
+  deps: Pick<IdentityDeps, 'db' | 'now'>,
   email: string,
   isPlatformAdmin: boolean,
 ): Promise<boolean> {

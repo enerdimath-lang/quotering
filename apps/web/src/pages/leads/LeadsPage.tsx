@@ -31,6 +31,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
 import { formatDateTime } from '../../lib/format';
+import { LIST_REFRESH_MS } from '../../lib/queryClient';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 
@@ -75,6 +76,7 @@ export function LeadsPage() {
   const leads = useInfiniteQuery({
     queryKey: key('leads', queryString),
     enabled: allowed,
+    refetchInterval: LIST_REFRESH_MS,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
       const query = new URLSearchParams(filters);
@@ -86,6 +88,7 @@ export function LeadsPage() {
   const counts = useQuery({
     queryKey: key('leads', 'counts'),
     enabled: allowed,
+    refetchInterval: LIST_REFRESH_MS,
     queryFn: ({ signal }) =>
       apiRequest(`${base}/leads/counts`, { schema: leadCountsSchema, signal }),
   });

@@ -292,6 +292,15 @@ export const appointmentDetailSchema = z.object({
     summary: z.string().nullable(),
     answers: z.array(z.object({ question: z.string(), answer: z.string() })),
   }),
+  /** What the team wrote down about this visit, newest first. */
+  visitNotes: z.array(
+    z.object({
+      id: idSchema,
+      text: z.string(),
+      authorName: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
 });
 export type AppointmentDetail = z.infer<typeof appointmentDetailSchema>;
 

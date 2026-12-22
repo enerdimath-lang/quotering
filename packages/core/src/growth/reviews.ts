@@ -10,7 +10,9 @@ import { recordAudit } from '../identity/audit';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
 import { generateToken, hashToken } from '../identity/tokens';
+import { reviewRequestJob } from '../jobRegistry';
 import { findPublicTenant, lockKey } from '../leads/intake';
+import { quietHoursEnd } from '../messaging/messages';
 import type { MessagingDeps } from '../messaging/numbers';
 import { textCustomer } from '../scheduling/notify';
 import { readProfileRow } from '../setup/profile';
@@ -65,7 +67,7 @@ export async function saveReviewSettings(
 export const feedbackLink = (webOrigin: string, slug: string, token: string) =>
   `${webOrigin}/f/${slug}/${token}`;
 
-export type ReviewOutcome = 'sent' | 'blocked' | 'no_channel' | 'skipped';
+export type ReviewOutcome = 'sent' | 'blocked' | 'no_channel' | 'skipped' | 'deferred';
 
 /**
  * Asks a customer for a review after a completed visit. Every customer whose visit was completed
@@ -115,6 +117,17 @@ export async function sendReviewRequest(
       )
       .limit(1);
     if (recent) return 'skipped';
+
+    // Nobody is asked for a review at night: the request waits for the morning.
+    const allowedFrom = await quietHoursEnd(tx, tenantId, now);
+    if (allowedFrom > now) {
+      await deps.jobs.enqueue(
+        reviewRequestJob,
+        { tenantId, appointmentId },
+        { tx, startAfter: allowedFrom },
+      );
+      return 'deferred';
+    }
 
     const [tenant] = await tx
       .select({ name: tenants.name, slug: tenants.slug })

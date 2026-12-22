@@ -3,7 +3,7 @@ import type { ChecklistItemKey, Onboarding } from '@quotering/shared';
 import { AppError } from '../errors';
 import { recordAudit } from '../identity/audit';
 import { clock } from '../identity/context';
-import type { TenantActor } from '../identity/tenants';
+import { assertEmailConfirmed, type TenantActor } from '../identity/tenants';
 import { parseAiSettings, parseEmergencySettings, readProfileRow, type SetupDeps } from './profile';
 
 const { businessProfiles, locations, services, serviceAreas, businessHours, priceItems } = schema;
@@ -114,6 +114,8 @@ export async function setMode(
         missing.map((item) => ({ path: `checklist/${item.key}`, message: 'Not finished' })),
       );
     }
+
+    if (mode === 'live') await assertEmailConfirmed(tx, actor, 'go live');
 
     const now = clock(deps);
     await tx

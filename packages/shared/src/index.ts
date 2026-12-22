@@ -16,3 +16,4 @@ export * from './analytics';
 export * from './integrations';
 export * from './growth';
 export * from './plans';
+export * from './related';

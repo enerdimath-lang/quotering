@@ -102,7 +102,7 @@ describe('navigation', () => {
 
   it('hides the pricebook from a dispatcher and all setup from a technician', () => {
     expect(labels('dispatcher')).toContain('Services');
-    expect(labels('dispatcher')).not.toContain('Pricebook');
+    expect(labels('dispatcher')).toContain('Pricebook');
     expect(labels('technician')).not.toContain('Getting started');
     expect(labels('technician')).not.toContain('Pricebook');
   });
@@ -332,8 +332,8 @@ describe('pricebook', () => {
     expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
-  it('is not shown to a dispatcher, and no prices are requested', async () => {
-    const api = mockApi(routes('dispatcher'));
+  it('is not shown to an analyst, and no prices are requested', async () => {
+    const api = mockApi(routes('analyst'));
     renderApp(`/t/${TENANT}/pricing`);
     expect(await screen.findByText(/do not have access/i)).toBeInTheDocument();
     expect(api.calls.some((call) => call.path.endsWith('/price-items'))).toBe(false);
@@ -418,7 +418,8 @@ describe('assistant settings', () => {
     const { container } = renderApp(`/t/${TENANT}/assistant`);
     expect(await screen.findByLabelText('Assistant name')).toHaveValue('Assistant');
     expect(screen.getByText(/always tells customers it is an AI assistant/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Share prices from the pricebook')).not.toBeChecked();
+    // Settings that have no effect yet are not offered.
+    expect(screen.queryByLabelText('Share prices from the pricebook')).not.toBeInTheDocument();
     expect(await accessibilityViolations(container)).toEqual([]);
   });
 });

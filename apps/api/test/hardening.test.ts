@@ -490,6 +490,29 @@ describe('two-step sign-in', () => {
     );
   });
 
+  it('can be reset by the platform for someone who lost their codes, but not for an administrator', async () => {
+    const admin = await signUp(t);
+    await makePlatformAdmin(admin.userId);
+    const actor = await signUp(t);
+    const reset = (id: string, by: Actor) =>
+      call(t, 'POST', `/api/v1/platform/users/${id}/reset-two-step`, { cookie: by.cookie });
+    expect((await reset(actor.userId, admin)).statusCode).toBe(422);
+    await enable(actor);
+    expect((await reset(actor.userId, actor)).statusCode).toBe(403);
+    expect((await reset(actor.userId, admin)).statusCode).toBe(200);
+    expect(t.mailer.last(actor.email)?.subject).toContain('Two-step sign-in was turned off');
+    // Signed out everywhere, and the password alone opens a new session.
+    expect((await call(t, 'GET', '/api/v1/auth/me', { cookie: actor.cookie })).statusCode).toBe(
+      401,
+    );
+    expect(sessionCookie(await login(actor))).toBeTruthy();
+
+    const second = await signUp(t);
+    await enable(second);
+    await makePlatformAdmin(second.userId);
+    expect((await reset(second.userId, admin)).statusCode).toBe(422);
+  });
+
   it('expires a challenge after five minutes, and turns off only with the password and a code', async () => {
     const actor = await signUp(t);
     const { secret } = await enable(actor);
@@ -540,6 +563,45 @@ describe('monitoring', () => {
     ).toBe(403);
   });
 
+  it('says whether a worker is running, and puts dead jobs back in their queue', async () => {
+    const admin = await signUp(t);
+    await makePlatformAdmin(admin.userId);
+    const owner = await signUp(t);
+    const dead = 'identity.purge-expired.dead';
+    await withAdmin(async (db) => {
+      await db.query('delete from pgboss.job where name = $1', [dead]);
+      await db.query("insert into pgboss.job (name, data) values ($1, '{}')", [dead]);
+      await db.query("delete from pgboss.job where name = 'system.ping'");
+    });
+    const status = async () =>
+      (await call(t, 'GET', '/api/v1/platform/jobs', { cookie: admin.cookie })).json<{
+        items: Array<{ name: string; dead: number }>;
+        worker: { running: boolean; lastSeenAt: string | null };
+      }>();
+    const before = await status();
+    expect(before.worker).toEqual({ running: false, lastSeenAt: null });
+    expect(before.items.find((q) => q.name === 'identity.purge-expired')?.dead).toBe(1);
+    const ping = (at: Date) =>
+      withAdmin((db) =>
+        db.query(
+          "insert into pgboss.job (name, data, state, completed_on) values ('system.ping', '{}', 'completed', $1)",
+          [at],
+        ),
+      );
+    await ping(new Date(fixedNow.getTime() - 10 * 60_000));
+    expect((await status()).worker.running).toBe(false);
+    await ping(new Date(fixedNow.getTime() - 60_000));
+    expect((await status()).worker.running).toBe(true);
+
+    const retry = (queue: string, by: Actor) =>
+      call(t, 'POST', `/api/v1/platform/jobs/${queue}/retry`, { cookie: by.cookie });
+    expect((await retry('identity.purge-expired', owner)).statusCode).toBe(403);
+    expect((await retry('no.such.queue', admin)).statusCode).toBe(404);
+    expect((await retry('identity.purge-expired', admin)).json()).toEqual({ retried: 1 });
+    expect((await retry('identity.purge-expired', admin)).json()).toEqual({ retried: 0 });
+    expect(t.pendingJobs.at(-1)).toMatchObject({ name: 'identity.purge-expired', data: {} });
+  });
+
   it('serves metrics to the scraper with the token, by route pattern, without ids', async () => {
     const b = await signUp(t);
     await get(b, `/leads/${newId()}`);
@@ -554,6 +616,7 @@ describe('monitoring', () => {
       'quotering_http_requests_total{method="GET",route="/api/v1/t/:tenantId/leads/:leadId",status="4xx"}',
     );
     expect(metrics.body).toContain('quotering_jobs{queue="messaging.send",state="waiting"}');
+    expect(metrics.body).toMatch(/quotering_worker_last_seen_timestamp_seconds \d+/);
     expect(metrics.body).not.toContain(b.tenantId);
   });
 });

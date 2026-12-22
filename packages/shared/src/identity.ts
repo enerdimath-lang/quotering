@@ -224,6 +224,7 @@ export const platformUserSchema = z.object({
   status: z.enum(['active', 'disabled']),
   isPlatformAdmin: z.boolean(),
   emailVerified: z.boolean(),
+  mfaEnabled: z.boolean(),
   tenantCount: z.number().int(),
   createdAt: z.iso.datetime(),
 });

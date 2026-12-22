@@ -465,6 +465,20 @@ describe('review requests', () => {
     ]);
   });
 
+  it('waits for the morning when the time to ask falls at night', async () => {
+    const b = await business();
+    await enableReviews(b);
+    const customer = await lead(b);
+    fixedNow = later(10 * HOUR); // 20:00
+    await completedVisit(b, customer.contactId, customer.id);
+    fixedNow = later(12 * HOUR); // 22:00
+    expect(await t.runJobs()).toEqual(['deferred']);
+    fixedNow = later(21 * HOUR); // 07:00
+    expect(await t.runJobs()).toEqual([]);
+    fixedNow = later(22 * HOUR); // 08:00
+    expect(await t.runJobs()).toEqual(ASKED);
+  });
+
   it('asks the same customer at most once in 90 days, and only with their agreement', async () => {
     const b = await business();
     await enableReviews(b);
@@ -565,6 +579,60 @@ describe('campaigns', () => {
     expect(agreed.contactId).toBeTruthy();
     expect((await send('POST', b, `/campaigns/${draft.id}/send`, {})).statusCode).toBe(422);
     expect(await auditActions({ tenantId: b.tenantId })).toContain('campaign.sent');
+  });
+
+  it('stays a draft when test mode or the plan would stop it, and is sent once that is solved', async () => {
+    const b = await business();
+    await waitingCustomer(b);
+    await waitingCustomer(b);
+    const draft = await campaign(b);
+    const trySend = () => send('POST', b, `/campaigns/${draft.id}/send`, {});
+    const statusNow = async () =>
+      (await get(b, `/campaigns/${draft.id}`)).json<CampaignResults>().campaign.status;
+    const texts = async () =>
+      (await messagesOf(b.tenantId)).filter((m) => m.purpose === 'marketing').length;
+
+    await setBusinessForTest(b.tenantId, { mode: 'test' });
+    const inTest = await trySend();
+    expect(inTest.statusCode).toBe(422);
+    expect(inTest.json()).toMatchObject({
+      error: { message: expect.stringContaining('test mode') },
+    });
+    expect([await statusNow(), await texts()]).toEqual(['draft', 0]);
+    await setBusinessForTest(b.tenantId, { mode: 'live' });
+
+    // One message left on the plan and two customers to write to.
+    const allowance = await withAdmin(async (admin) => {
+      const conversation = await admin.query(
+        'select id from conversations where tenant_id = $1 limit 1',
+        [b.tenantId],
+      );
+      const usage = (await get(b, '/plan')).json<{
+        limits: { messagesPerMonth: number };
+        usage: { messagesThisMonth: number };
+      }>();
+      const fill = usage.limits.messagesPerMonth - usage.usage.messagesThisMonth - 1;
+      await admin.query(
+        `insert into messages (id, tenant_id, conversation_id, direction, author, purpose, body, status, created_at)
+         select gen_random_uuid(), $1, $2, 'outbound', 'staff', 'conversation', 'filler', 'sent', $3
+           from generate_series(1, $4::int)`,
+        [b.tenantId, (conversation.rows[0] as { id: string }).id, START, fill],
+      );
+      return fill;
+    });
+    expect(allowance).toBeGreaterThan(0);
+    const overPlan = await trySend();
+    expect(overPlan.statusCode).toBe(422);
+    expect(overPlan.json()).toMatchObject({
+      error: { message: expect.stringContaining('needs 2 messages and your plan has 1 left') },
+    });
+    expect([await statusNow(), await texts()]).toEqual(['draft', 0]);
+
+    await withAdmin((admin) =>
+      admin.query("delete from messages where tenant_id = $1 and body = 'filler'", [b.tenantId]),
+    );
+    expect((await trySend()).json<CampaignResults>()).toMatchObject({ sent: 2, blocked: {} });
+    expect(await statusNow()).toBe('sent');
   });
 
   it('leaves out customers who heard from a campaign in the last 30 days', async () => {

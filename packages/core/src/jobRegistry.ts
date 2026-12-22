@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { defineJob, type JobDefinition } from './jobs';
 
 /**
- * Queue health probe. The worker runs it on a schedule; it proves that jobs are being picked up.
+ * Queue health probe, scheduled every minute. The last one done says when a worker was last alive.
  */
 export const systemPingJob = defineJob({
   name: 'system.ping',
-  schema: z.object({ sentAt: z.iso.datetime() }),
+  schema: z.object({}),
   retryLimit: 1,
   retryDelaySeconds: 1,
   expireInSeconds: 30,
@@ -23,6 +23,30 @@ export const identityPurgeJob = defineJob({
 });
 
 const tenantJob = { tenantId: z.uuid() };
+
+/**
+ * One email about an account: a link to confirm an address or reset a password, an invitation, or
+ * a notice. `id` is the user, or the invitation. The link itself is made when the email is sent.
+ */
+export const accountEmailJob = defineJob({
+  name: 'account.email',
+  schema: z.object({
+    kind: z.enum([
+      'verify_email',
+      'reset_password',
+      'already_registered',
+      'invitation',
+      'two_step_reset',
+    ]),
+    id: z.uuid(),
+    /** The business, for an invitation. */
+    tenantId: z.uuid().nullable(),
+    requestedAt: z.iso.datetime(),
+  }),
+  retryLimit: 6,
+  retryDelaySeconds: 10,
+  expireInSeconds: 120,
+});
 
 /** Turns a missed call into a lead and a reply decision. Enqueued with the call's status change. */
 export const recoverCallJob = defineJob({
@@ -210,6 +234,7 @@ export const retentionJob = defineJob({
 export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   systemPingJob,
   identityPurgeJob,
+  accountEmailJob,
   recoverCallJob,
   sendMessageJob,
   aiTurnJob,

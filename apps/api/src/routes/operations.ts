@@ -5,7 +5,9 @@ import {
   getPlan,
   jobQueueStatus,
   platformJobStatus,
+  retryDeadJobs,
   setTenantPlan,
+  workerLastSeen,
 } from '@quotering/core';
 import {
   idSchema,
@@ -127,9 +129,29 @@ export const platformOperationsRoutes: FastifyPluginAsyncZod = async (app) => {
     '/jobs',
     {
       config: { access: access.platform },
-      schema: { response: { 200: z.object({ items: z.array(queueStatusSchema) }) } },
+      schema: {
+        response: {
+          200: z.object({
+            items: z.array(queueStatusSchema),
+            worker: z.object({ running: z.boolean(), lastSeenAt: z.iso.datetime().nullable() }),
+          }),
+        },
+      },
     },
     async (request) => platformJobStatus(app.identity, requireSession(request).user),
+  );
+
+  app.post(
+    '/jobs/:queue/retry',
+    {
+      config: { access: access.platform },
+      schema: {
+        params: z.object({ queue: z.string().max(60) }),
+        response: { 200: z.object({ retried: z.number().int() }) },
+      },
+    },
+    async (request) =>
+      retryDeadJobs(app.identity, requireSession(request).user, request.params.queue),
   );
 };
 
@@ -148,10 +170,11 @@ export function metricsRoutes(registry: MetricsRegistry): FastifyPluginAsyncZod 
       const given = digest(request.headers.authorization ?? '');
       if (!timingSafeEqual(given, expected)) return reply.status(401).send();
       const queues = await jobQueueStatus(app.deps).catch(() => []);
+      const seen = await workerLastSeen(app.deps).catch(() => null);
       return reply
         .header('content-type', 'text/plain; version=0.0.4; charset=utf-8')
         .header('cache-control', 'no-store')
-        .send(registry.render(queues));
+        .send(registry.render(queues, seen));
     });
   };
 }

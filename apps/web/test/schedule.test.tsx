@@ -77,6 +77,7 @@ const aDetail = (overrides: Record<string, unknown> = {}) => ({
     summary: null,
     answers: [{ question: 'Is water leaking right now?', answer: 'Yes' }],
   },
+  visitNotes: [],
 });
 const slots = (overrides: Record<string, unknown> = {}) => ({
   timeZone: ZONE,
