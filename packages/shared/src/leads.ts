@@ -86,8 +86,23 @@ export const TIMELINE_EVENT_TYPES = [
   'quote_accepted',
   'quote_rejected',
   'payment_received',
+  'consent_recorded',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
+
+/** How a customer told the business whether it may text them. */
+export const CONSENT_METHODS = ['phone', 'in_person', 'in_writing'] as const;
+export type ConsentMethod = (typeof CONSENT_METHODS)[number];
+export const CONSENT_METHOD_LABELS: Record<ConsentMethod, string> = {
+  phone: 'On the phone',
+  in_person: 'In person',
+  in_writing: 'In writing, for example by text or email',
+};
+/** Staff record a customer's answer about messages on their enquiry. Never for offers and news. */
+export const recordConsentRequestSchema = z.object({
+  granted: z.boolean(),
+  method: z.enum(CONSENT_METHODS),
+});
 
 export const DUPLICATE_REASONS = [
   'same_email_different_phone',

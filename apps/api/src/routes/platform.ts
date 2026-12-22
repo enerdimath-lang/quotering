@@ -2,6 +2,7 @@ import { platform } from '@quotering/core';
 import {
   idSchema,
   okResponseSchema,
+  platformPhoneNumberListSchema,
   platformTenantPageSchema,
   platformUserPageSchema,
   searchQuerySchema,
@@ -69,6 +70,32 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
       return OK;
     },
   );
+
+  app.get(
+    '/phone-numbers',
+    { config, schema: { response: { 200: platformPhoneNumberListSchema } } },
+    async (request) => ({
+      items: await platform.listWaitingNumbers(identity, requireSession(request).user),
+    }),
+  );
+  for (const decision of ['approve', 'reject'] as const) {
+    app.post(
+      `/phone-numbers/:numberId/${decision}`,
+      {
+        config,
+        schema: { params: z.object({ numberId: idSchema }), response: { 200: okResponseSchema } },
+      },
+      async (request) => {
+        await platform.decideNumber(
+          identity,
+          requireSession(request).user,
+          request.params.numberId,
+          decision,
+        );
+        return OK;
+      },
+    );
+  }
 
   app.get(
     '/users',

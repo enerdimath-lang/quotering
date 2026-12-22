@@ -81,6 +81,9 @@ describe('twilio events', () => {
 
   it('maps how ringing ended', () => {
     expect(parseDialOutcome({ DialCallStatus: 'completed' })).toBe('answered');
+    // Picked up, but the caller was never connected: a voicemail, or nobody pressed 1.
+    expect(parseDialOutcome({ DialCallStatus: 'completed', DialBridged: 'false' })).toBe('missed');
+    expect(parseDialOutcome({ DialCallStatus: 'completed', DialBridged: 'true' })).toBe('answered');
     expect(parseDialOutcome({ DialCallStatus: 'no-answer' })).toBe('missed');
     expect(parseDialOutcome({ DialCallStatus: 'busy' })).toBe('missed');
     expect(parseDialOutcome({ DialCallStatus: 'canceled' })).toBe('missed');

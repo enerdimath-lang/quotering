@@ -2,6 +2,7 @@ import { and, asc, eq, newId, schema, withScope, withTenant, type Tx } from '@qu
 import {
   CHANNELS,
   countryProfile,
+  mayForwardTo,
   recoverySettingsSchema,
   type Channel,
   type PhoneNumber,
@@ -14,7 +15,7 @@ import type {
   updatePhoneNumberSchema,
 } from '@quotering/shared';
 import type { ChannelSender } from '../channels/types';
-import { conflict, notFound, ruleViolation } from '../errors';
+import { conflict, foreignKeyViolation, notFound, ruleViolation } from '../errors';
 import { recordAudit } from '../identity/audit';
 import { uniqueViolation } from '../identity/auth';
 import { clock, type IdentityDeps } from '../identity/context';
@@ -42,8 +43,27 @@ const toNumber = (row: NumberRow): PhoneNumber => ({
   smsEnabled: row.smsEnabled,
   voiceEnabled: row.voiceEnabled,
   whatsappEnabled: row.whatsappEnabled,
+  approved: row.approvedAt !== null,
   createdAt: row.createdAt.toISOString(),
 });
+
+/** Refuses a phone that calls to this business number may not ring. */
+function assertForwardAllowed(number: string, forwardTo: string | null): void {
+  if (forwardTo === null) return;
+  if (forwardTo === number) {
+    throw ruleViolation('Calls cannot be forwarded to the same number', [
+      { path: 'body/forwardTo', message: 'Enter a different number' },
+    ]);
+  }
+  if (!mayForwardTo(number, forwardTo)) {
+    throw ruleViolation('Calls cannot be forwarded to that phone', [
+      {
+        path: 'body/forwardTo',
+        message: 'Enter a normal phone number in the same country as the business number',
+      },
+    ]);
+  }
+}
 
 // ---- Recovery settings ----
 
@@ -132,11 +152,8 @@ export async function addPhoneNumber(
   actor: TenantActor,
   input: z.infer<typeof phoneNumberInputSchema>,
 ): Promise<PhoneNumber> {
-  if (input.forwardTo === input.number) {
-    throw ruleViolation('Calls cannot be forwarded to the same number', [
-      { path: 'body/forwardTo', message: 'Enter a different number' },
-    ]);
-  }
+  assertForwardAllowed(input.number, input.forwardTo);
+  const now = clock(deps);
   try {
     return await withTenant(deps.db, actor.tenantId, async (tx) => {
       const existing = await tx
@@ -157,7 +174,10 @@ export async function addPhoneNumber(
           smsEnabled: input.smsEnabled,
           voiceEnabled: input.voiceEnabled,
           whatsappEnabled: input.whatsappEnabled,
-          createdAt: clock(deps),
+          // All businesses share one provider account, so a number is used only after the platform
+          // has confirmed whose it is. The stand-in provider reaches nobody and needs no check.
+          approvedAt: deps.sender.provider === 'mock' ? now : null,
+          createdAt: now,
         })
         .returning();
       if (!row) throw new Error('Insert returned no row');
@@ -190,10 +210,9 @@ export async function updatePhoneNumber(
       .where(and(eq(phoneNumbers.tenantId, actor.tenantId), eq(phoneNumbers.id, numberId)))
       .limit(1);
     if (!current) throw notFound('Phone number');
-    if (input.forwardTo === current.number) {
-      throw ruleViolation('Calls cannot be forwarded to the same number', [
-        { path: 'body/forwardTo', message: 'Enter a different number' },
-      ]);
+    // A phone that was already set may stay, so other details can still be changed.
+    if (input.forwardTo !== current.forwardTo) {
+      assertForwardAllowed(current.number, input.forwardTo);
     }
     const [row] = await tx
       .update(phoneNumbers)
@@ -217,15 +236,6 @@ export async function updatePhoneNumber(
     return toNumber(row);
   });
 }
-
-const foreignKeyViolation = (error: unknown): boolean => {
-  let current: unknown = error;
-  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth += 1) {
-    if ((current as { code?: unknown }).code === '23503') return true;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-};
 
 export async function removePhoneNumber(
   deps: MessagingDeps,
@@ -259,7 +269,8 @@ export async function removePhoneNumber(
 
 /**
  * Finds the business a provider event belongs to, from the business number it was addressed to
- * and from nothing else. Nothing the sender controls can choose the tenant.
+ * and from nothing else. Nothing the sender controls can choose the tenant. A number that waits
+ * for approval belongs to nobody yet.
  */
 export async function findCalledNumber(
   deps: Pick<MessagingDeps, 'db'>,
@@ -268,5 +279,5 @@ export async function findCalledNumber(
   const [row] = await withScope(deps.db, { calledNumber: number }, (tx) =>
     tx.select().from(phoneNumbers).where(eq(phoneNumbers.number, number)).limit(1),
   );
-  return row ?? null;
+  return row?.approvedAt ? row : null;
 }

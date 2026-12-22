@@ -13,6 +13,7 @@ import {
   type Message,
 } from '@quotering/shared';
 import { z } from 'zod';
+import { notifyStaff } from '../alerts/staff';
 import type { DialOutcome, VoiceEvent } from '../channels/twilio';
 import { badRequest, conflict, notFound } from '../errors';
 import { recordAudit } from '../identity/audit';
@@ -40,7 +41,14 @@ const {
 // ---- Incoming calls ----
 
 export type IncomingCallAnswer =
-  | { action: 'forward'; forwardTo: string; callerId: string; ringSeconds: number }
+  | {
+      action: 'forward';
+      forwardTo: string;
+      callerId: string;
+      ringSeconds: number;
+      /** Ask whoever picks up to press 1 first, so a voicemail does not count as an answer. */
+      screen: boolean;
+    }
   | { action: 'unavailable' }
   | { action: 'unknown_number' };
 
@@ -69,7 +77,12 @@ export async function handleIncomingCall(
     );
     const profile = await readProfileRow(tx, tenantId);
     const settings = parseRecoverySettings(profile?.recoverySettings);
-    const canForward = number.voiceEnabled && number.forwardTo !== null;
+    const [tenant] = await tx
+      .select({ status: tenants.status })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    const canForward =
+      number.voiceEnabled && number.forwardTo !== null && tenant?.status === 'active';
 
     if (fresh) {
       const schedule = await loadSchedule(tx, tenantId);
@@ -104,6 +117,7 @@ export async function handleIncomingCall(
           forwardTo: number.forwardTo,
           callerId: event.from ?? number.number,
           ringSeconds: settings.ringSeconds,
+          screen: settings.screenCalls,
         }
       : { action: 'unavailable' as const };
   });
@@ -180,7 +194,7 @@ export async function finishCall(
           )
           .limit(1);
         if (known) {
-          const leadId = await openLeadOf(tx, tenantId, known.contactId);
+          const leadId = await openLeadOf(tx, tenantId, known.contactId, now);
           await tx
             .update(calls)
             .set({ contactId: known.contactId, leadId })
@@ -269,7 +283,7 @@ export async function recoverMissedCall(
 
     let contactId = known?.contactId ?? null;
     // Someone who keeps calling is one piece of work, not a new lead per call.
-    let leadId = contactId ? await openLeadOf(tx, tenantId, contactId) : null;
+    let leadId = contactId ? await openLeadOf(tx, tenantId, contactId, now) : null;
     if (!leadId) {
       const created = await createLeadIn(
         tx,
@@ -309,6 +323,7 @@ export async function recoverMissedCall(
       createdAt: call.endedAt ?? now,
     });
     await done({ contactId, leadId });
+    await notifyStaff(deps, tx, tenantId, 'missed_call', { leadId });
 
     const profile = await readProfileRow(tx, tenantId);
     const settings = parseRecoverySettings(profile?.recoverySettings);
@@ -321,6 +336,8 @@ export async function recoverMissedCall(
       .where(eq(tenants.id, tenantId));
     const template =
       call.afterHours === true ? settings.afterHoursTemplate : settings.missedCallTemplate;
+    const wording = (text: string) =>
+      `${renderTemplate(text, { business: tenant?.name ?? 'us' })} ${OPT_OUT_FOOTER}`;
     const channel: Channel = 'sms';
     const conversationId = await findOrCreateConversation(
       tx,
@@ -338,7 +355,9 @@ export async function recoverMissedCall(
         channel,
         to: call.fromNumber,
         number,
-        body: `${renderTemplate(template, { business: tenant?.name ?? 'us' })} ${OPT_OUT_FOOTER}`,
+        body: wording(template),
+        // Sent the next morning, "we are closed right now" would no longer be true.
+        deferredBody: wording(settings.missedCallTemplate),
         purpose: 'missed_call_reply',
         idempotencyKey: `missed-call:${callId}`,
         callId,

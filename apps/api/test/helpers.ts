@@ -23,6 +23,12 @@ import {
   sendReminder,
   syncAppointment,
   followUpJob,
+  emergencyCallOutJob,
+  runEmergencyCallOut,
+  sendStaffEmail,
+  sendStaffText,
+  staffEmailJob,
+  staffTextJob,
   MockAiProvider,
   MockSender,
   recoverCallJob,
@@ -34,7 +40,7 @@ import {
   type AppConfig,
 } from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
-import { testUrls } from '@quotering/db/testing';
+import { testUrls, withAdmin } from '@quotering/db/testing';
 import type pg from 'pg';
 import { buildApp, type App } from '../src/app';
 
@@ -64,6 +70,8 @@ export interface TestApp {
   stripe: {
     calls: Array<{ url: string; headers: Record<string, string>; body: string }>;
     answers: number[];
+    /** Runs while Stripe is "answering", once. */
+    during?: (() => Promise<unknown>) | undefined;
   };
   /** The rule-based assistant. Tests can queue exact outputs on it. */
   ai: MockAiProvider;
@@ -71,6 +79,11 @@ export interface TestApp {
   pendingJobs: Array<{ name: string; data: unknown; startAfter?: Date | undefined }>;
   /** Runs pending telephony jobs the way the worker would: all of them, or the first `limit`. */
   runJobs: (limit?: number) => Promise<string[]>;
+  /** Notifications to the business's own people that wait. Kept apart from `pendingJobs`. */
+  staffJobs: Array<{ name: string; data: unknown; startAfter?: Date | undefined }>;
+  /** Runs the waiting staff notifications whose time has come. */
+  runStaffJobs: () => Promise<string[]>;
+  numbersWait: boolean;
   close: () => Promise<void>;
 }
 
@@ -80,6 +93,8 @@ export interface TestAppOptions {
   pool?: pg.Pool;
   /** Fixed clock, for expiry tests. */
   now?: () => Date;
+  /** Leave added phone numbers waiting for the platform. By default `call` approves them. */
+  numbersWait?: boolean;
   /** Register extra routes before the app is ready. */
   configure?: (app: App) => void | Promise<void>;
 }
@@ -108,12 +123,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   // Stands in for Twilio, so signed delivery reports find the messages it "sent".
   const sender = new MockSender('twilio');
   const pendingJobs: TestApp['pendingJobs'] = [];
+  const staffJobs: TestApp['staffJobs'] = [];
   // Enqueues for real, in the caller's transaction, and remembers the job so a test can run it.
   const enqueuer: Pick<JobQueue, 'enqueue'> = {
     enqueue: async (job, data, enqueueOptions) => {
       const id = await jobs.enqueue(job, data, enqueueOptions);
       const startAfter = enqueueOptions?.startAfter;
-      pendingJobs.push({
+      (job.name.startsWith('staff.') ? staffJobs : pendingJobs).push({
         name: job.name,
         data,
         startAfter: startAfter instanceof Date ? startAfter : undefined,
@@ -171,7 +187,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   };
   const stripe: TestApp['stripe'] = { calls: [], answers: [] };
   let sessions = 0;
-  const stripeFetch = ((url: string, init: RequestInit) => {
+  const stripeFetch = (async (url: string, init: RequestInit) => {
+    const during = stripe.during;
+    stripe.during = undefined;
+    await during?.();
     stripe.calls.push({
       url,
       headers: init.headers as Record<string, string>,
@@ -179,7 +198,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     });
     const status = stripe.answers.shift() ?? 200;
     if (status !== 200) {
-      return Promise.resolve(new Response('{"error":{"message":"refused"}}', { status }));
+      return new Response('{"error":{"message":"refused"}}', { status });
     }
     sessions += 1;
     const id = `cs_test_${Date.now().toString(36)}${sessions}`;
@@ -228,6 +247,25 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     }
     return outcomes;
   };
+  const alerts = { ...messaging, mailer, webOrigin: config.WEB_ORIGIN };
+  const runStaffJobs = async () => {
+    const outcomes: string[] = [];
+    for (;;) {
+      const current = (options.now ?? (() => new Date()))();
+      const index = staffJobs.findIndex((job) => !job.startAfter || job.startAfter <= current);
+      const next = index === -1 ? undefined : staffJobs.splice(index, 1)[0];
+      if (!next) return outcomes;
+      if (next.name === staffEmailJob.name) {
+        outcomes.push(await sendStaffEmail(alerts, staffEmailJob.schema.parse(next.data)));
+      } else if (next.name === staffTextJob.name) {
+        outcomes.push(await sendStaffText(alerts, staffTextJob.schema.parse(next.data)));
+      } else if (next.name === emergencyCallOutJob.name) {
+        outcomes.push(
+          await runEmergencyCallOut(alerts, emergencyCallOutJob.schema.parse(next.data)),
+        );
+      }
+    }
+  };
   const app = await buildApp({
     sender,
     crm,
@@ -263,6 +301,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     stripe,
     pendingJobs,
     runJobs,
+    staffJobs,
+    runStaffJobs,
+    numbersWait: options.numbersWait ?? false,
     close: async () => {
       await app.close();
       await jobs.stop();
@@ -303,7 +344,7 @@ export function tokenFromMail(mail: { text: string } | undefined): string {
 }
 
 /** Sends a request the way the web app does: with the CSRF header, and a cookie when given. */
-export function call(
+export async function call(
   t: TestApp,
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   url: string,
@@ -319,7 +360,20 @@ export function call(
     },
     ...(options.body !== undefined ? { payload: options.body as object } : {}),
   };
-  return t.app.inject(request);
+  const response = await t.app.inject(request);
+  // Stands in for the platform confirming the number, which most tests are not about.
+  if (
+    method === 'POST' &&
+    url.endsWith('/phone-numbers') &&
+    response.statusCode === 201 &&
+    !t.numbersWait
+  ) {
+    const { id } = response.json<{ id: string }>();
+    await withAdmin((admin) =>
+      admin.query('update phone_numbers set approved_at = now() where id = $1', [id]),
+    );
+  }
+  return response;
 }
 
 /** Registers a new user with a new business and returns their session. */

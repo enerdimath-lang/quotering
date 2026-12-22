@@ -140,7 +140,7 @@ export function AlertsPage() {
                 label="Escalate emergencies to these people"
                 name="enabled"
                 defaultChecked={emergency.data.enabled}
-                hint="They are tried in order until one responds."
+                hint="They are texted in order, twice through the list, until one replies OK."
               />
               {CONTACT_SLOTS.map((slot) => {
                 const contact = emergency.data.contacts[slot];

@@ -594,3 +594,39 @@ describe('public request form', () => {
     expect(await screen.findByText('This page does not exist')).toBeInTheDocument();
   });
 });
+
+describe('recording that a customer agreed', () => {
+  it('sends the answer and how it was given', async () => {
+    const detail = {
+      lead: lead(),
+      contact: {
+        id: CONTACT,
+        name: 'Casey Customer',
+        phones: ['+14155550123'],
+        emails: [],
+        consents: [],
+        createdAt: ISO,
+      },
+      timeline: [],
+      otherLeads: [],
+      duplicates: [],
+    };
+    const api = mockApi({
+      '/api/v1/auth/me': { body: meAs('owner') },
+      [`${BASE}/leads/${LEAD}`]: { body: detail },
+      [`${BASE}/leads/${LEAD}/evidence`]: { body: { items: [], canRequest: false } },
+      [`${BASE}/members`]: { body: { items: [] } },
+      [`POST ${BASE}/leads/${LEAD}/consent`]: { body: detail },
+    });
+    renderApp(`/t/${TENANT}/leads/${LEAD}`);
+    const form = await screen.findByRole('form', { name: "Record the customer's answer" });
+    await userEvent.selectOptions(within(form).getByLabelText('How they told you'), 'in_person');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save answer' }));
+    await waitFor(() =>
+      expect(api.calls.find((call) => call.path.endsWith('/consent'))?.body).toEqual({
+        granted: true,
+        method: 'in_person',
+      }),
+    );
+  });
+});

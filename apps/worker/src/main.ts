@@ -7,6 +7,7 @@ import {
   createIntegrations,
   publicApiUrl,
   createSender,
+  createMailer,
   JobQueue,
   loadConfig,
 } from '@quotering/core';
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
     logger,
     db: createDatabase(pool),
     sender,
+    mailer: createMailer(config),
     whatsappEnabled: config.WHATSAPP_ENABLED,
     ai,
     ...createCalendar(config),

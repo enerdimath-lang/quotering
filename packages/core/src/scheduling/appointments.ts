@@ -597,25 +597,39 @@ async function announce(
   tx: Tx,
   tenantId: string,
   appointment: AppointmentRow,
-  kind: 'booked' | 'moved' | 'cancelled',
+  kind: 'booked' | 'moved' | 'on_hold' | 'cancelled',
   now: Date,
 ): Promise<void> {
   await queueSync(deps, tx, tenantId, appointment.id);
   if (!appointment.remindersConsent) return;
   const business = await businessName(tx, tenantId);
-  const when = describeVisitTime(appointment.startsAt, appointment.timeZone);
-  const body =
-    kind === 'cancelled'
-      ? `${business}: your appointment on ${when} has been cancelled. Reply here if you have questions.`
-      : kind === 'moved'
-        ? `${business}: your appointment has moved to ${when}. Reply here if that does not suit you.`
-        : `${business}: your appointment is booked for ${when}. Reply here if you need to change it.`;
-  await textCustomer(deps, tx, tenantId, appointment.contactId, {
+  const ends = kind === 'cancelled' || kind === 'on_hold';
+  // What is called off is the time the customer knows, not one that was never confirmed to them.
+  const startsAt = ends
+    ? (appointment.announcedStartsAt ?? appointment.startsAt)
+    : appointment.startsAt;
+  const when = describeVisitTime(startsAt, appointment.timeZone);
+  const body = {
+    booked: `${business}: your appointment is booked for ${when}. Reply here if you need to change it.`,
+    moved: `${business}: your appointment has moved to ${when}. Reply here if that does not suit you.`,
+    on_hold: `${business}: your appointment on ${when} has to change. We will confirm the new time shortly. Reply here if you have questions.`,
+    cancelled: `${business}: your appointment on ${when} has been cancelled. Reply here if you have questions.`,
+  }[kind];
+  // Numbered, so moving a visit back to an earlier time is still its own message.
+  const announcements = appointment.announcements + 1;
+  const sent = await textCustomer(deps, tx, tenantId, appointment.contactId, {
     body,
-    idempotencyKey: `appointment:${appointment.id}:${kind}:${appointment.startsAt.toISOString()}`,
+    idempotencyKey: `appointment:${appointment.id}:told:${announcements}`,
     now,
   });
-  if (kind === 'cancelled') return;
+  await tx
+    .update(appointments)
+    .set({
+      announcements,
+      ...(sent && sent.status !== 'blocked' && !ends ? { announcedStartsAt: startsAt } : {}),
+    })
+    .where(and(eq(appointments.tenantId, tenantId), eq(appointments.id, appointment.id)));
+  if (ends) return;
   const settings = parseSchedulingSettings(
     (await readProfileRow(tx, tenantId))?.schedulingSettings,
   );
@@ -923,8 +937,16 @@ export async function rescheduleAppointment(
       .returning();
     if (!updated) throw notFound('Appointment');
     await note(tx, actor, row, 'appointment_changed', {}, now);
-    if (status === 'scheduled') await announce(deps, tx, actor.tenantId, updated, 'moved', now);
-    else if (row.status === 'scheduled') await queueSync(deps, tx, actor.tenantId, row.id);
+    const known = row.announcedStartsAt?.getTime() === updated.startsAt.getTime();
+    if (status === 'scheduled' && row.status === 'scheduled' && known) {
+      // Only who does the visit changed. The customer already has the right time.
+      await queueSync(deps, tx, actor.tenantId, row.id);
+    } else if (status === 'scheduled') {
+      await announce(deps, tx, actor.tenantId, updated, 'moved', now);
+    } else if (row.status === 'scheduled') {
+      // The time the customer was told no longer holds, and the new one waits for approval.
+      await announce(deps, tx, actor.tenantId, updated, 'on_hold', now);
+    }
   });
 }
 
@@ -974,7 +996,14 @@ export async function approveAppointment(
       metadata: { reasons: row.policyReasons },
     });
     await bookedEvent(tx, actor.tenantId, updated, now);
-    await announce(deps, tx, actor.tenantId, updated, 'booked', now);
+    await announce(
+      deps,
+      tx,
+      actor.tenantId,
+      updated,
+      row.announcedStartsAt ? 'moved' : 'booked',
+      now,
+    );
   });
 }
 
@@ -996,8 +1025,8 @@ export async function cancelAppointment(
       .returning();
     if (!updated) throw notFound('Appointment');
     await note(tx, actor, row, 'appointment_cancelled', { reason }, now);
-    // A request nobody approved was never announced, so there is nothing to take back.
-    if (row.status === 'scheduled')
+    // A request the customer never heard about leaves nothing to take back.
+    if (row.status === 'scheduled' || row.announcedStartsAt)
       await announce(deps, tx, actor.tenantId, updated, 'cancelled', now);
   });
 }

@@ -4,6 +4,16 @@ import { ERROR_STATUS, type ErrorCode, type ErrorDetail } from '@quotering/share
  * An error that is safe to show to the caller. Anything else that reaches the HTTP layer is
  * reported as `internal_error` without its message.
  */
+/** True when the database refused a change because other rows still point at the one changed. */
+export function foreignKeyViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth += 1) {
+    if ((current as { code?: unknown }).code === '23503') return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly status: number;

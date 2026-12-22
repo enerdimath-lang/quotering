@@ -1,4 +1,4 @@
-import { and, asc, eq, schema, type Tx } from '@quotering/db';
+import { and, asc, eq, schema, sql, type Tx } from '@quotering/db';
 import type { BlockReason, MessagePurpose, MessageStatus } from '@quotering/shared';
 import { findOrCreateConversation, queueMessage } from '../messaging/messages';
 import type { MessagingDeps } from '../messaging/numbers';
@@ -17,7 +17,13 @@ export async function textCustomer(
   tx: Tx,
   tenantId: string,
   contactId: string,
-  message: { body: string; idempotencyKey: string; now: Date; purpose?: MessagePurpose },
+  message: {
+    body: string;
+    idempotencyKey: string;
+    now: Date;
+    purpose?: MessagePurpose;
+    retryBlocked?: boolean;
+  },
 ): Promise<{ messageId: string; status: MessageStatus; blockedReason: BlockReason | null } | null> {
   const [phone] = await tx
     .select({ value: contactIdentities.value })
@@ -35,7 +41,8 @@ export async function textCustomer(
     .select()
     .from(phoneNumbers)
     .where(and(eq(phoneNumbers.tenantId, tenantId), eq(phoneNumbers.smsEnabled, true)))
-    .orderBy(asc(phoneNumbers.createdAt))
+    // One that waits for approval only when there is no other: the reason is then stored.
+    .orderBy(sql`${phoneNumbers.approvedAt} is null`, asc(phoneNumbers.createdAt))
     .limit(1);
   if (!phone || !number) return null;
 
@@ -58,6 +65,7 @@ export async function textCustomer(
       body: message.body,
       purpose: message.purpose ?? 'appointment_reminder',
       idempotencyKey: message.idempotencyKey,
+      retryBlocked: message.retryBlocked ?? false,
       triggeredAt: message.now,
       author: 'system',
     },

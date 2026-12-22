@@ -33,6 +33,7 @@ import {
   badRequest,
   conflict,
   forbidden,
+  foreignKeyViolation,
   notFound,
   ruleViolation,
   unauthenticated,
@@ -262,15 +263,34 @@ export async function updateMember(
   });
 }
 
+/**
+ * Removes a person from the business. Leads and conversations assigned to them become unassigned.
+ * Someone with visits or sent messages stays in the records: their access is switched off instead.
+ */
 export async function removeMember(
   deps: IdentityDeps,
   actor: TenantActor,
   membershipId: string,
 ): Promise<void> {
-  await withTenant(deps.db, actor.tenantId, async (tx) => {
-    const [target] = await selectMembers(tx, actor.tenantId, membershipId);
+  const { tenantId } = actor;
+  const { leads, conversations } = schema;
+  const work = withTenant(deps.db, tenantId, async (tx) => {
+    const [target] = await selectMembers(tx, tenantId, membershipId);
     if (!target) throw notFound('Team member');
     assertCanManage(actor, target);
+    await tx
+      .update(leads)
+      .set({ assignedMembershipId: null })
+      .where(and(eq(leads.tenantId, tenantId), eq(leads.assignedMembershipId, membershipId)));
+    await tx
+      .update(conversations)
+      .set({ assignedMembershipId: null })
+      .where(
+        and(
+          eq(conversations.tenantId, tenantId),
+          eq(conversations.assignedMembershipId, membershipId),
+        ),
+      );
     await tx
       .delete(memberships)
       .where(and(eq(memberships.tenantId, actor.tenantId), eq(memberships.id, membershipId)));
@@ -283,6 +303,14 @@ export async function removeMember(
       metadata: { userId: target.userId, role: target.role },
     });
   });
+  try {
+    await work;
+  } catch (error) {
+    if (!foreignKeyViolation(error)) throw error;
+    throw ruleViolation(
+      'This person has visits or messages in your records and cannot be removed. Turn off their access instead: they can no longer sign in, and the records keep their name.',
+    );
+  }
 }
 
 // ---- Invitations ----

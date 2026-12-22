@@ -20,6 +20,9 @@ const AccountPage = lazy(() =>
 const PlatformTenantsPage = lazy(() =>
   import('./pages/platform/PlatformPages').then((m) => ({ default: m.PlatformTenantsPage })),
 );
+const PlatformNumbersPage = lazy(() =>
+  import('./pages/platform/PlatformPages').then((m) => ({ default: m.PlatformNumbersPage })),
+);
 const PlatformUsersPage = lazy(() =>
   import('./pages/platform/PlatformPages').then((m) => ({ default: m.PlatformUsersPage })),
 );
@@ -263,6 +266,7 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
             <Route element={<PlatformGate />}>
               <Route path="platform/tenants" element={<PlatformTenantsPage />} />
               <Route path="platform/users" element={<PlatformUsersPage />} />
+              <Route path="platform/numbers" element={<PlatformNumbersPage />} />
               <Route path="system" element={<SystemStatusPage />} />
               <Route path="platform/jobs" element={<JobsPage />} />
             </Route>

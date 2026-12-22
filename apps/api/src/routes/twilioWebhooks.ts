@@ -14,6 +14,7 @@ import {
   parseVoiceEvent,
   publicApiUrl,
   sayAndHangUpTwiml,
+  screenCallTwiml,
   TWILIO,
   TWILIO_WEBHOOK_PATHS,
   verifyTwilioSignature,
@@ -90,6 +91,7 @@ export const twilioWebhookRoutes: FastifyPluginAsync = async (app) => {
           callerId: answer.callerId,
           ringSeconds: answer.ringSeconds,
           actionUrl: `${base}${TWILIO_WEBHOOK_PATHS.dial}`,
+          screenUrl: answer.screen ? `${base}${TWILIO_WEBHOOK_PATHS.screen}` : undefined,
         }),
       );
     }
@@ -98,6 +100,16 @@ export const twilioWebhookRoutes: FastifyPluginAsync = async (app) => {
       return xml(reply, hangUpTwiml());
     }
     return xml(reply, sayAndHangUpTwiml(UNAVAILABLE));
+  });
+
+  // The business phone was picked up. Asked twice: first without a key press, then with one.
+  app.post(TWILIO_WEBHOOK_PATHS.screen, options, async (request, reply) => {
+    const params = await verified(request, reply);
+    if (!params) return reply;
+    if (params.Digits === undefined) {
+      return xml(reply, screenCallTwiml(`${base}${TWILIO_WEBHOOK_PATHS.screen}`));
+    }
+    return xml(reply, params.Digits === '1' ? emptyTwiml() : hangUpTwiml());
   });
 
   // Ringing the business phone has ended.

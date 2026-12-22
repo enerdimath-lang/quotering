@@ -118,8 +118,10 @@ export function registerAccessControl(app: App): void {
     }
   });
 
-  // Runs before body validation, so an unauthenticated caller learns nothing about a route's schema.
-  app.addHook('preValidation', async (request) => {
+  // Runs before the body is read, so a caller without access cannot make the server take in a large
+  // upload, and learns nothing about a route's schema. It runs after the rate limits, which count
+  // refused requests too.
+  app.addHook('preParsing', async (request) => {
     const rule = request.routeOptions.config.access;
     if (!rule) return;
 

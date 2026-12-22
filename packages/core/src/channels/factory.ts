@@ -5,6 +5,7 @@ import { MockSender, type ChannelSender } from './types';
 export const TWILIO_WEBHOOK_PATHS = {
   voice: '/webhooks/twilio/voice',
   dial: '/webhooks/twilio/voice/dial',
+  screen: '/webhooks/twilio/voice/screen',
   callStatus: '/webhooks/twilio/voice/status',
   sms: '/webhooks/twilio/sms',
   smsStatus: '/webhooks/twilio/sms/status',

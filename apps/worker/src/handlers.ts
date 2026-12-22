@@ -39,6 +39,14 @@ import {
   sendMessageJob,
   sendQueuedMessage,
   systemPingJob,
+  emergencyCallOutJob,
+  runEmergencyCallOut,
+  sendStaffEmail,
+  sendStaffText,
+  staffEmailJob,
+  staffTextJob,
+  type Mailer,
+  type StaffAlertDeps,
   type AiDeps,
   type AiProvider,
   type ChannelSender,
@@ -53,6 +61,8 @@ export interface WorkerDependencies {
   logger: Logger;
   db: Database;
   sender: ChannelSender;
+  /** Sends notifications to the business's own people. */
+  mailer: Mailer;
   whatsappEnabled: boolean;
   ai: AiProvider;
   calendar: CalendarProvider | null;
@@ -72,6 +82,7 @@ export async function registerHandlers({
   logger,
   db,
   sender,
+  mailer,
   whatsappEnabled,
   ai,
   calendar,
@@ -89,6 +100,25 @@ export async function registerHandlers({
   const quoting: QuoteDeps = { ...messaging, webOrigin };
   const evidence: EvidenceDeps = { ...messaging, storage, fileKey, ai, webOrigin, apiUrl };
   const integrations: IntegrationDeps = { ...messaging, crm, credentialsKey: integrationKey };
+
+  const alerts: StaffAlertDeps = { ...messaging, mailer, webOrigin };
+
+  await jobs.work(staffEmailJob, async (data) => {
+    const outcome = await sendStaffEmail(alerts, data);
+    logger.info({ event: data.event, membershipId: data.membershipId, outcome }, 'Staff email');
+  });
+
+  await jobs.work(staffTextJob, async (data) => {
+    const outcome = await sendStaffText(alerts, data);
+    logger.info({ event: data.event, outcome }, 'Staff text');
+  });
+
+  await jobs.work(emergencyCallOutJob, async (data, context) => {
+    const outcome = await runEmergencyCallOut(alerts, data, { attempt: context.attempt });
+    const details = { alertId: data.alertId, step: data.step, outcome };
+    if (outcome === 'exhausted') logger.warn(details, 'Nobody responded to an emergency');
+    else logger.info(details, 'Emergency call-out');
+  });
 
   await jobs.work(systemPingJob, async (data) => {
     const lagMs = Date.now() - new Date(data.sentAt).getTime();

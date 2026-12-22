@@ -1,11 +1,4 @@
-import {
-  ConfigError,
-  createLogger,
-  FileMailer,
-  JobQueue,
-  loadConfig,
-  SmtpMailer,
-} from '@quotering/core';
+import { ConfigError, createLogger, createMailer, JobQueue, loadConfig } from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
 import { buildApp } from './app';
 import { loadEnvFile } from './env';
@@ -26,9 +19,7 @@ async function main(): Promise<void> {
   const jobs = new JobQueue({ connectionString: config.DATABASE_URL, logger, max: 2 });
 
   // Without an SMTP server (local development only) emails are written to a folder instead.
-  const mailer = config.SMTP_URL
-    ? new SmtpMailer(config.SMTP_URL, config.MAIL_FROM)
-    : new FileMailer(config.MAIL_OUTBOX_DIR);
+  const mailer = createMailer(config);
 
   const app = await buildApp({ config, logger, pool, db, jobs, mailer });
 

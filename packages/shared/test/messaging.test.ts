@@ -6,11 +6,36 @@ import {
   inQuietHours,
   keywordIntent,
   MAX_SMS_LENGTH,
+  mayForwardTo,
+  minutesUntilQuietEnds,
   OPT_OUT_FOOTER,
   phoneNumberInputSchema,
   recoverySettingsSchema,
   renderTemplate,
 } from '../src/index';
+
+describe('minutesUntilQuietEnds', () => {
+  const night = { start: '21:00', end: '08:00' };
+  it('counts to the end of the window, across midnight, and is 0 outside it', () => {
+    expect(minutesUntilQuietEnds(23 * 60, night)).toBe(9 * 60);
+    expect(minutesUntilQuietEnds(3 * 60 + 30, night)).toBe(4 * 60 + 30);
+    expect(minutesUntilQuietEnds(8 * 60, night)).toBe(0);
+    expect(minutesUntilQuietEnds(12 * 60, night)).toBe(0);
+  });
+});
+
+describe('mayForwardTo', () => {
+  it('allows ordinary phones in the same country only', () => {
+    expect(mayForwardTo('+14155550100', '+12125550100')).toBe(true);
+    expect(mayForwardTo('+442079460000', '+447700900123')).toBe(true);
+    expect(mayForwardTo('+35315550100', '+353871234567')).toBe(true);
+    for (const phone of ['+442079460000', '+18765550100', '+19005550100', '+37255501000']) {
+      expect(mayForwardTo('+14155550100', phone), phone).toBe(false);
+    }
+    expect(mayForwardTo('+442079460000', '+449098790000')).toBe(false);
+    expect(mayForwardTo('+353871234567', '+35799123456')).toBe(false);
+  });
+});
 
 describe('keywordIntent', () => {
   it('recognises the opt-out, opt-in and help words on their own, in any case', () => {

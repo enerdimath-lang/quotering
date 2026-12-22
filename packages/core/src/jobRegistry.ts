@@ -1,3 +1,4 @@
+import { NOTIFICATION_EVENTS } from '@quotering/shared';
 import { z } from 'zod';
 import { defineJob, type JobDefinition } from './jobs';
 
@@ -62,6 +63,42 @@ export const followUpJob = defineJob({
   schema: z.object({ ...tenantJob, conversationId: z.uuid(), afterMessageId: z.uuid() }),
   retryLimit: 2,
   retryDelaySeconds: 60,
+  expireInSeconds: 60,
+});
+
+const staffEvent = {
+  ...tenantJob,
+  event: z.enum(NOTIFICATION_EVENTS),
+  conversationId: z.uuid().nullable(),
+  leadId: z.uuid().nullable(),
+  appointmentId: z.uuid().nullable(),
+  quoteId: z.uuid().nullable(),
+};
+
+/** Emails one team member that something happened. */
+export const staffEmailJob = defineJob({
+  name: 'staff.email',
+  schema: z.object({ ...staffEvent, membershipId: z.uuid() }),
+  retryLimit: 5,
+  retryDelaySeconds: 15,
+  expireInSeconds: 120,
+});
+
+/** Texts the first emergency contact that something happened. */
+export const staffTextJob = defineJob({
+  name: 'staff.text',
+  schema: z.object(staffEvent),
+  retryLimit: 4,
+  retryDelaySeconds: 10,
+  expireInSeconds: 60,
+});
+
+/** Texts the next emergency contact about reported danger, until somebody responds. */
+export const emergencyCallOutJob = defineJob({
+  name: 'staff.emergency',
+  schema: z.object({ ...tenantJob, alertId: z.uuid(), step: z.number().int().min(0) }),
+  retryLimit: 3,
+  retryDelaySeconds: 5,
   expireInSeconds: 60,
 });
 
@@ -177,6 +214,9 @@ export const JOBS: ReadonlyArray<JobDefinition<unknown>> = [
   sendMessageJob,
   aiTurnJob,
   followUpJob,
+  staffEmailJob,
+  staffTextJob,
+  emergencyCallOutJob,
   calendarSyncJob,
   calendarReconcileJob,
   reminderJob,

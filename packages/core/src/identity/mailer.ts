@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
+import type { AppConfig } from '../config';
 
 export interface Mail {
   to: string;
@@ -57,6 +58,13 @@ export class SmtpMailer implements Mailer {
       text: mail.text,
     });
   }
+}
+
+/** The mailer the configuration asks for: SMTP, or files in a folder during development. */
+export function createMailer(config: AppConfig): Mailer {
+  return config.SMTP_URL
+    ? new SmtpMailer(config.SMTP_URL, config.MAIL_FROM)
+    : new FileMailer(config.MAIL_OUTBOX_DIR);
 }
 
 const footer = '\n\nIf you did not expect this email, you can ignore it.\n\nQuoteRing';
