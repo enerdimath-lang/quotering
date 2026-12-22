@@ -117,6 +117,7 @@ export function buildNavigation(
       items: [
         { to: '/platform/tenants', label: 'Businesses' },
         { to: '/platform/users', label: 'Users' },
+        { to: '/platform/numbers', label: 'Phone numbers' },
         { to: '/system', label: 'System status' },
         { to: '/platform/jobs', label: 'Background jobs' },
       ],

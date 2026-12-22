@@ -18,13 +18,21 @@ run locally, the result is stated.
 
 Every setting is in `.env.example`, with what it does. The process refuses to start with a missing or malformed
 value and names it without printing secrets. In production these are required: `DATABASE_URL`, `WEB_ORIGIN` (https),
-`SMTP_URL`, `FILE_URL_SIGNING_KEY`; `PUBLIC_API_URL` (it must be https in production, and Twilio, Google Calendar, Jobber
+`SMTP_URL`, `FILE_URL_SIGNING_KEY`, `TRUST_PROXY_HOPS`; `PUBLIC_API_URL` (it must be https in production, and Twilio, Google Calendar, Jobber
 and Stripe all need it, though the process starts without it); and `CREDENTIALS_ENCRYPTION_KEY` to use Google
 Calendar, Jobber, webhooks, Stripe or two-step sign-in. Keys are 32 random bytes in base64:
 
 ```
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
+
+Set `NODE_ENV=production` on both the API and the worker: without it none of the production checks run. The worker sends
+email to the team and needs the same `SMTP_URL` and `MAIL_FROM` as the API.
+
+`TRUST_PROXY_HOPS` is the number of proxies between the internet and the API, usually 1 behind one load balancer, and 0
+when clients connect directly. Too low, and everyone shares the load balancer's address and so one sign-in limit: a few
+wrong passwords lock everybody out. Too high, and a client can invent its address and avoid the limits. To check it, sign
+in from two networks and compare the addresses in the activity log.
 
 Keep secrets in the host's secret store, never in the repository. `CREDENTIALS_ENCRYPTION_KEY` cannot be changed
 without re-encrypting stored credentials (a rotation script is not built): losing it means every business reconnects
@@ -102,8 +110,17 @@ the logs.
 | A job queue keeps growing                   | Background jobs; worker logs                                               | Start another worker. Look for the job's error in the logs by its name.                                                                                                                                                                                                |
 | Someone's account is being attacked         | Activity log (`auth.login_failed`, `auth.mfa_failed`)                      | Disable the user in the platform console, which ends their sessions; ask them to reset their password and turn on two-step sign-in.                                                                                                                                    |
 | A business asks to delete a customer's data | -                                                                          | They do it themselves: lead → Customer → **Remove personal data** (owners and office managers). It is recorded in their activity log.                                                                                                                                  |
-| A business must be stopped                  | -                                                                          | Platform console → Businesses → Suspend. Their members can no longer use it; API keys stop working.                                                                                                                                                                    |
+| A business must be stopped                  | -                                                                          | Platform console → Businesses → Suspend. Their members can no longer use it; API keys, texts, the assistant and call forwarding stop.                                                                                                                                  |
 | A plan must change                          | -                                                                          | `PUT /api/v1/platform/tenants/:id/plan` as a platform administrator (no screen yet). Recorded in the business's activity log.                                                                                                                                          |
+
+### Phone numbers waiting for approval
+
+All businesses share one Twilio account, so a number a business adds does nothing until a platform administrator approves
+it under Platform → Phone numbers. Approve it only when you know it was bought for that business. Reject removes it, so
+its real owner can add it. There is no notification yet: check the page when a business signs up.
+
+Calls can be forwarded only to an ordinary phone in the same country as the business number, because the platform pays for
+the forwarded call.
 
 ## Retention
 

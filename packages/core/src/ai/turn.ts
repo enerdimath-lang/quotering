@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, inArray, newId, schema, withTenant, type Tx } from '@quotering/db';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  newId,
+  schema,
+  withTenant,
+  type Tx,
+} from '@quotering/db';
 import {
   aiTurnOutputSchema,
   breaksReplyRules,
@@ -13,6 +24,7 @@ import {
   type ServiceQuestion,
   OPT_OUT_FOOTER,
 } from '@quotering/shared';
+import { notifyStaff, raiseEmergency } from '../alerts/staff';
 import { sendInConversation, type ConversationRow } from '../conversations/outbound';
 import { clock } from '../identity/context';
 import { followUpJob } from '../jobRegistry';
@@ -48,6 +60,8 @@ type AiRunStatus = (typeof aiRuns.$inferInsert)['status'];
 const SCHEMA_NAME = 'ai_turn_v1';
 const TRANSCRIPT_LIMIT = 30;
 const MAX_REPLY_LENGTH = 640;
+/** Someone who keeps writing about the same danger is given the fixed advice once in this time. */
+const SAFETY_REPEAT_MS = 60 * 60 * 1000;
 /** Below this, the model's reading of the last message counts as a misunderstanding. */
 const LOW_CONFIDENCE = 0.5;
 
@@ -167,6 +181,8 @@ interface Loaded {
   inbound: { id: string; body: string; createdAt: Date };
   transcript: TurnContext['transcript'];
   assistantHasSpoken: boolean;
+  /** False when the customer has written again since. */
+  newest: boolean;
 }
 
 export async function ensureState(tx: Tx, tenantId: string, conversationId: string, now: Date) {
@@ -220,24 +236,34 @@ async function load(
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(TRANSCRIPT_LIMIT);
-  const inbound = recent.find((message) => message.id === messageId);
-  if (!inbound || inbound.direction !== 'inbound') return null;
-  // Only the newest customer message is answered. An older one's turn is left to the newer.
+  const [inbound] = await tx
+    .select({ id: messages.id, body: messages.body, createdAt: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.tenantId, tenantId),
+        eq(messages.conversationId, conversationId),
+        eq(messages.id, messageId),
+        eq(messages.direction, 'inbound'),
+      ),
+    )
+    .limit(1);
+  if (!inbound) return null;
   const newestInbound = recent.find((message) => message.direction === 'inbound');
-  if (newestInbound?.id !== messageId) return null;
 
   const profile = await readProfileRow(tx, tenantId);
   const emergency = parseEmergencySettings(profile?.emergencySettings);
   const [tenant] = await tx
-    .select({ name: tenants.name })
+    .select({ name: tenants.name, status: tenants.status })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
+  if (tenant?.status !== 'active') return null;
   return {
     conversation,
     state: await ensureState(tx, tenantId, conversationId, now),
     services: (await loadServices(tx, tenantId)).filter((service) => service.active),
     settings: await entitledAiSettings(tx, tenantId, profile?.aiSettings),
-    businessName: tenant?.name ?? 'the business',
+    businessName: tenant.name,
     safetyKeywords: emergency.keywords,
     safetyMessage: emergency.customerMessage,
     inbound: { id: inbound.id, body: inbound.body, createdAt: inbound.createdAt },
@@ -249,6 +275,7 @@ async function load(
         body: message.body,
       })),
     assistantHasSpoken: recent.some((message) => message.author === 'assistant'),
+    newest: newestInbound?.id === messageId,
   };
 }
 
@@ -318,8 +345,12 @@ async function recordRun(
   return true;
 }
 
-/** Marks a conversation for a person. With `handOver`, the assistant also stops answering. */
+/**
+ * Marks a conversation for a person and tells the team. With `handOver`, the assistant also stops
+ * answering. Danger starts the emergency call-out.
+ */
 export async function flagForReview(
+  deps: Pick<MessagingDeps, 'jobs'>,
   tx: Tx,
   tenantId: string,
   conversation: ConversationRow,
@@ -335,6 +366,11 @@ export async function flagForReview(
       ...(options.handOver ? { aiMode: 'human' as const } : {}),
     })
     .where(and(eq(conversations.tenantId, tenantId), eq(conversations.id, conversation.id)));
+  if (reason === 'safety' || reason === 'emergency') {
+    await raiseEmergency(deps, tx, tenantId, conversation.id, now);
+  } else if (!conversation.needsReview) {
+    await notifyStaff(deps, tx, tenantId, 'needs_human', { conversationId: conversation.id });
+  }
   if (!options.handOver) return;
   await tx
     .update(qualificationStates)
@@ -377,9 +413,10 @@ export type TurnOutcome =
 /**
  * Lets the assistant answer one customer message. Runs as a job; safe to run again.
  *
- * 1. In a transaction: check that the assistant may answer at all, and look for danger words. A
- *    danger word hands the conversation to a person and sends the fixed safety message. No model
- *    is called.
+ * 1. In a transaction: look for danger words, then check that the assistant may answer at all. A
+ *    danger word hands the conversation to a person, alerts the team and sends the fixed safety
+ *    message. That happens for every message, also when the assistant is off or the customer has
+ *    already written again. No model is called.
  * 2. Outside any transaction: ask the model to describe the conversation. Output that does not
  *    fit the schema is retried once, then the conversation is marked for review and nothing else
  *    happens.
@@ -401,9 +438,6 @@ export async function runAiTurn(
     const loaded = await load(tx, tenantId, conversationId, messageId, now);
     if (!loaded) return { outcome: 'skipped' as const };
     const { conversation, settings, state } = loaded;
-    if (!settings.enabled || conversation.aiMode !== 'active' || conversation.status !== 'open') {
-      return { outcome: 'skipped' as const };
-    }
     const [done] = await tx
       .select({ id: aiRuns.id })
       .from(aiRuns)
@@ -426,7 +460,28 @@ export async function runAiTurn(
         },
         now,
       );
-      await flagForReview(tx, tenantId, conversation, 'safety', { handOver: true }, now);
+      const [warned] = await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.tenantId, tenantId),
+            eq(messages.conversationId, conversationId),
+            eq(messages.purpose, 'safety'),
+            inArray(messages.status, ['queued', 'sending', 'sent', 'delivered', 'unconfirmed']),
+            gte(messages.createdAt, new Date(now.getTime() - SAFETY_REPEAT_MS)),
+          ),
+        )
+        .limit(1);
+      if (warned) {
+        // The advice went out and the team was alerted. The conversation stays marked for them.
+        await tx
+          .update(conversations)
+          .set({ needsReview: true, reviewReason: 'safety' })
+          .where(and(eq(conversations.tenantId, tenantId), eq(conversations.id, conversationId)));
+        return { outcome: 'safety_stop' as const };
+      }
+      await flagForReview(deps, tx, tenantId, conversation, 'safety', { handOver: true }, now);
       await sendInConversation(
         deps,
         tx,
@@ -440,7 +495,7 @@ export async function runAiTurn(
           ]
             .filter(Boolean)
             .join(' '),
-          purpose: 'transactional',
+          purpose: 'safety',
           author: 'system',
           idempotencyKey: `ai-safety:${messageId}`,
           triggeredAt: loaded.inbound.createdAt,
@@ -448,6 +503,15 @@ export async function runAiTurn(
         now,
       );
       return { outcome: 'safety_stop' as const };
+    }
+    // Only the newest customer message is answered. An older one's turn is left to the newer.
+    if (
+      !loaded.newest ||
+      !settings.enabled ||
+      conversation.aiMode !== 'active' ||
+      conversation.status !== 'open'
+    ) {
+      return { outcome: 'skipped' as const };
     }
     return { outcome: null, loaded };
   });
@@ -570,7 +634,9 @@ export async function runAiTurn(
       const status = failure ?? 'invalid_output';
       const fresh = await recordRun(tx, tenantId, { ...run, status }, now);
       // Nothing is sent and nothing is changed except the request for a person to look.
-      if (fresh) await flagForReview(tx, tenantId, conversation, status, { handOver: false }, now);
+      if (fresh) {
+        await flagForReview(deps, tx, tenantId, conversation, status, { handOver: false }, now);
+      }
       return status;
     }
 
@@ -747,7 +813,7 @@ export async function runAiTurn(
     }
 
     if (handover)
-      await flagForReview(tx, tenantId, conversation, handover, { handOver: true }, now);
+      await flagForReview(deps, tx, tenantId, conversation, handover, { handOver: true }, now);
     const sent = await sendInConversation(
       deps,
       tx,

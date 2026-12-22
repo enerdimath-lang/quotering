@@ -59,6 +59,10 @@ export const appointments = pgTable(
     policyReasons: jsonb('policy_reasons').$type<PolicyReason[]>().notNull().default([]),
     /** The customer agreed to texts about this appointment. */
     remindersConsent: boolean('reminders_consent').notNull().default(false),
+    /** The start time the customer was last told. Null when they were never told one. */
+    announcedStartsAt: instant('announced_starts_at'),
+    /** Counts what the customer was told, so each change is its own message. */
+    announcements: integer('announcements').notNull().default(0),
     syncStatus: text('sync_status').$type<SyncStatus>().notNull().default('not_needed'),
     /** The id of the entry in the connected calendar, once written. */
     externalEventId: text('external_event_id'),

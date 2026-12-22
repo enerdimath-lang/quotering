@@ -83,12 +83,15 @@ export function parseVoiceEvent(params: Record<string, string>): VoiceEvent | nu
 
 export type DialOutcome = 'answered' | 'missed' | 'failed';
 
-/** The result of ringing the business phone, from the `<Dial action>` request. */
+/**
+ * The result of ringing the business phone, from the `<Dial action>` request. A phone that picked
+ * up without the caller being connected to it, as a voicemail does, did not answer the call.
+ */
 export function parseDialOutcome(params: Record<string, string>): DialOutcome | null {
   switch (params.DialCallStatus) {
     case 'completed':
     case 'answered':
-      return 'answered';
+      return params.DialBridged?.toLowerCase() === 'false' ? 'missed' : 'answered';
     case 'no-answer':
     case 'busy':
     case 'canceled':
@@ -174,9 +177,19 @@ export function forwardCallTwiml(options: {
   callerId: string;
   ringSeconds: number;
   actionUrl: string;
+  /** Asked of whoever picks up, before the caller is connected. */
+  screenUrl?: string | undefined;
 }): string {
+  const screen = options.screenUrl ? ` url="${xml(options.screenUrl)}" method="POST"` : '';
   return document(
-    `<Dial timeout="${Math.round(options.ringSeconds)}" callerId="${xml(options.callerId)}" action="${xml(options.actionUrl)}" method="POST" answerOnBridge="true"><Number>${xml(options.forwardTo)}</Number></Dial>`,
+    `<Dial timeout="${Math.round(options.ringSeconds)}" callerId="${xml(options.callerId)}" action="${xml(options.actionUrl)}" method="POST" answerOnBridge="true"><Number${screen}>${xml(options.forwardTo)}</Number></Dial>`,
+  );
+}
+
+/** Heard by whoever picked up the business phone. Without a key press the call is not connected. */
+export function screenCallTwiml(actionUrl: string): string {
+  return document(
+    `<Gather numDigits="1" timeout="8" action="${xml(actionUrl)}" method="POST"><Say>A customer is calling. Press 1 to take the call.</Say></Gather><Hangup/>`,
   );
 }
 

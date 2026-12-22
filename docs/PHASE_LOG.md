@@ -877,3 +877,24 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   passed (new regression tests for the allowance, the two-step lock, seats, downgrades, STOP, IPv6 forms and the reply
   filter), builds succeeded. Three existing tests were updated for intended changes in wording.
 - **Git:** branch `feature/audit-fixes`, commit `fix(platform): resolve post-build audit findings`.
+
+## Safety and messaging fixes (2026-12-22)
+
+- **Outcome:** the 14 problems found in the second review of the whole platform were fixed.
+- **Safety:** danger words are acted on in every message, with the assistant on or off; the team is emailed and the
+  emergency contacts are texted in turn until one responds. Notifications for new leads, missed calls, visits, quotes and
+  conversations that need a person are now sent.
+- **Messages:** staff can record that a customer agreed to be contacted; night-time missed-call replies go out in the
+  morning; a suspended business sends and answers nothing; whoever picks up a forwarded call presses 1, so voicemail no
+  longer counts as an answer; every change to a visit the customer knows about is told to them.
+- **Records and money:** a merge moves visits, quotes, conversations, payments and photos; calls and texts from a customer
+  who booked join that work; one payment page per quote, the other closed at Stripe, and a second payment is flagged;
+  removing a team member frees their leads or explains why they must stay.
+- **Platform:** new numbers wait for approval; forwarding is limited to ordinary phones in the same country;
+  `TRUST_PROXY_HOPS` must be stated in production; access is checked before a request body is read.
+- **Database:** migration `0012_fix_first` adds `emergency_alerts`, `phone_numbers.approved_at` and two columns on
+  `appointments`. It approves existing numbers and repairs earlier merges. Applied to `quotering_test` only.
+- **Not verified:** nothing here has run against real Twilio or Stripe. Checks 17 to 20 in TELEPHONY_TEST_CHECKLIST.md need
+  a real phone; what Twilio reports after a declined screening is not documented.
+- **Known limitations:** platform administrators are not notified of waiting numbers. Numbers that already forwarded abroad
+  keep doing so until changed. Estimates of merged customers stay on the old record and are found through their lead.

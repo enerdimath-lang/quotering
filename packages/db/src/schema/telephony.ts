@@ -25,7 +25,7 @@ import type {
   MessagePurpose,
   MessageStatus,
 } from '@quotering/shared';
-import { appRole, CALLED_NUMBER_SQL, tenantPolicy } from '../rls';
+import { appRole, CALLED_NUMBER_SQL, tenantOrPlatformPolicy, tenantPolicy } from '../rls';
 import { memberships, tenants } from './identity';
 import { contacts, leads } from './leads';
 
@@ -52,6 +52,8 @@ export const phoneNumbers = pgTable(
     smsEnabled: boolean('sms_enabled').notNull().default(true),
     voiceEnabled: boolean('voice_enabled').notNull().default(true),
     whatsappEnabled: boolean('whatsapp_enabled').notNull().default(false),
+    /** Null until the platform confirms the business owns the number. Nothing is routed before. */
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -62,7 +64,7 @@ export const phoneNumbers = pgTable(
       'phone_numbers_forward_format',
       sql`${t.forwardTo} is null or (${t.forwardTo} ~ '^\\+[1-9][0-9]{6,14}$' and ${t.forwardTo} <> ${t.number})`,
     ),
-    tenantPolicy(),
+    tenantOrPlatformPolicy(),
     // A provider event names the number that was called. Presenting that number reveals the one
     // row for it, which is how the event's tenant is found. It reveals nothing else.
     pgPolicy('by_called_number', {
@@ -206,6 +208,37 @@ export const conversations = pgTable(
       sql`${t.needsReview} = (${t.reviewReason} is not null)`,
     ),
     check('conversations_unread_valid', sql`${t.unreadCount} >= 0`),
+    tenantPolicy(),
+  ],
+);
+
+/**
+ * A customer's report of danger that somebody on the business's emergency list must take. The
+ * list is worked through in order until one of them, or anyone in the inbox, responds.
+ */
+export const emergencyAlerts = pgTable(
+  'emergency_alerts',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id').notNull(),
+    /** The next call-out to make, counted from 0. */
+    nextStep: integer('next_step').notNull().default(0),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    /** The contact's name, or null when it was handled in the inbox. */
+    acknowledgedBy: text('acknowledged_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'emergency_alerts_conversation_fk',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.id],
+    }).onDelete('cascade'),
+    // One open alert per conversation at a time.
+    uniqueIndex('emergency_alerts_one_open')
+      .on(t.tenantId, t.conversationId)
+      .where(sql`${t.acknowledgedAt} is null`),
     tenantPolicy(),
   ],
 );

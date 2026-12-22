@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, newId, schema, sql, withTenant, type Tx } from '@quotering/db';
-import { EMPTY_UTM, MIN_FORM_FILL_MS } from '@quotering/shared';
+import { detectSafetyPhrase, EMPTY_UTM, MIN_FORM_FILL_MS } from '@quotering/shared';
 import { notFound, ruleViolation } from '../errors';
 import { clock } from '../identity/context';
 import { generateToken, hashToken } from '../identity/tokens';
@@ -7,7 +7,7 @@ import { aiTurnJob } from '../jobRegistry';
 import { consentWording, createLeadIn, findPublicTenant, lockKey } from '../leads/intake';
 import { preview } from '../messaging/messages';
 import type { MessagingDeps } from '../messaging/numbers';
-import { parseAiSettings, readProfileRow } from '../setup/profile';
+import { parseAiSettings, parseEmergencySettings, readProfileRow } from '../setup/profile';
 
 const { conversations, messages, timelineEvents } = schema;
 
@@ -100,9 +100,11 @@ async function receive(
     data: { body: input.body, channel: 'web_chat' },
     createdAt: now,
   });
-  if (conversation.aiMode !== 'active') return;
   const profile = await readProfileRow(tx, tenantId);
-  if (!parseAiSettings(profile?.aiSettings).enabled) return;
+  const { keywords } = parseEmergencySettings(profile?.emergencySettings);
+  // Danger is acted on whoever is answering, also with the assistant switched off.
+  const answers = conversation.aiMode === 'active' && parseAiSettings(profile?.aiSettings).enabled;
+  if (!answers && !detectSafetyPhrase(input.body, keywords)) return;
   await deps.jobs.enqueue(
     aiTurnJob,
     { tenantId, conversationId: conversation.id, messageId },

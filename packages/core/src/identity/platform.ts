@@ -1,7 +1,8 @@
-import { and, desc, eq, or, schema, sql, withPlatform } from '@quotering/db';
+import { and, asc, desc, eq, isNull, or, schema, sql, withPlatform } from '@quotering/db';
 import {
   decodeCursor,
   encodeCursor,
+  type PlatformPhoneNumber,
   type PlatformTenant,
   type PlatformUser,
 } from '@quotering/shared';
@@ -11,7 +12,7 @@ import { recordAudit } from './audit';
 import type { AuthenticatedUser } from './auth';
 import { clock, type IdentityDeps } from './context';
 
-const { users, tenants, sessions } = schema;
+const { phoneNumbers, users, tenants, sessions } = schema;
 
 const cursorSchema = z.object({ t: z.string(), id: z.string() });
 
@@ -119,6 +120,65 @@ export async function setTenantStatus(
       targetType: 'tenant',
       targetId: tenantId,
       metadata: change.status === 'suspended' ? { reason: change.reason } : {},
+    });
+  });
+}
+
+// ---- Phone numbers waiting for approval ----
+
+/** Numbers businesses added that nobody has confirmed yet, oldest first. */
+export async function listWaitingNumbers(
+  deps: IdentityDeps,
+  admin: AuthenticatedUser,
+): Promise<PlatformPhoneNumber[]> {
+  assertPlatformAdmin(admin);
+  const rows = await withPlatform(deps.db, (tx) =>
+    tx
+      .select({ row: phoneNumbers, tenantName: tenants.name })
+      .from(phoneNumbers)
+      .innerJoin(tenants, eq(tenants.id, phoneNumbers.tenantId))
+      .where(isNull(phoneNumbers.approvedAt))
+      .orderBy(asc(phoneNumbers.createdAt), asc(phoneNumbers.id))
+      .limit(200),
+  );
+  return rows.map(({ row, tenantName }) => ({
+    id: row.id,
+    tenantId: row.tenantId,
+    tenantName,
+    number: row.number,
+    forwardTo: row.forwardTo,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+/** Confirms that a number belongs to the business that added it, or takes it away again. */
+export async function decideNumber(
+  deps: IdentityDeps,
+  admin: AuthenticatedUser,
+  numberId: string,
+  decision: 'approve' | 'reject',
+): Promise<void> {
+  assertPlatformAdmin(admin);
+  await withPlatform(deps.db, async (tx) => {
+    const waiting = and(eq(phoneNumbers.id, numberId), isNull(phoneNumbers.approvedAt));
+    const [row] =
+      decision === 'approve'
+        ? await tx
+            .update(phoneNumbers)
+            .set({ approvedAt: clock(deps) })
+            .where(waiting)
+            .returning({ tenantId: phoneNumbers.tenantId })
+        : await tx
+            .delete(phoneNumbers)
+            .where(waiting)
+            .returning({ tenantId: phoneNumbers.tenantId });
+    if (!row) throw notFound('Waiting phone number');
+    await recordAudit(tx, {
+      tenantId: row.tenantId,
+      actorUserId: admin.id,
+      action: decision === 'approve' ? 'platform.number_approved' : 'platform.number_rejected',
+      targetType: 'phone_number',
+      targetId: numberId,
     });
   });
 }

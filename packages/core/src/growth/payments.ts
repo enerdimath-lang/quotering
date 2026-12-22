@@ -1,15 +1,17 @@
 import { and, desc, eq, newId, schema, withTenant, type Tx } from '@quotering/db';
 import type { Payment, PaymentStatus } from '@quotering/shared';
-import { notFound, ruleViolation } from '../errors';
+import { conflict, notFound, ruleViolation } from '../errors';
 import { recordAudit } from '../identity/audit';
 import { clock } from '../identity/context';
 import type { TenantActor } from '../identity/tenants';
 import { recordOutboundEvent } from '../integrations/events';
+import { lockKey } from '../leads/intake';
 import type { MessagingDeps } from '../messaging/numbers';
 import { decryptSecret, encryptSecret } from '../scheduling/calendar';
 import { textCustomer } from '../scheduling/notify';
 import {
   createStripeCheckout,
+  expireStripeCheckout,
   keyHint,
   PaymentError,
   STRIPE_KEY_PATTERN,
@@ -40,6 +42,8 @@ export interface PaymentDeps extends MessagingDeps {
 
 /** A payment page stays open this long. Stripe allows up to a day. */
 const CHECKOUT_HOURS = 23;
+/** Longer than Stripe may take to answer. Until then a request without a page is still being made. */
+const PREPARING_MS = 2 * 60_000;
 
 // ---- Connecting Stripe ----
 
@@ -205,6 +209,8 @@ export async function requestPayment(
 
   // Everything is checked, and the request row claimed, before Stripe is called.
   const prepared = await withTenant(deps.db, actor.tenantId, async (tx) => {
+    // One request at a time per quote, so two clicks cannot make two pages.
+    await lockKey(tx, `payment-request:${input.quoteId}`);
     const [connection] = await tx
       .select()
       .from(paymentConnections)
@@ -244,6 +250,9 @@ export async function requestPayment(
       );
     if (open && open.expiresAt > now && open.url)
       return { kind: 'existing', payment: open } as const;
+    if (open && !open.url && now.getTime() - open.createdAt.getTime() < PREPARING_MS) {
+      throw conflict('A payment page is already being made for this quote. Try again in a moment.');
+    }
     if (open) {
       await tx
         .update(payments)
@@ -313,17 +322,34 @@ export async function requestPayment(
         tx
           .update(payments)
           .set({ providerSessionId: checkout.sessionId, url: checkout.url, updatedAt: now })
-          .where(and(eq(payments.tenantId, actor.tenantId), eq(payments.id, payment.id)))
+          .where(
+            and(
+              eq(payments.tenantId, actor.tenantId),
+              eq(payments.id, payment.id),
+              eq(payments.status, 'pending'),
+            ),
+          )
           .returning(),
       );
-      if (updated) payment = updated;
+      if (!updated) {
+        // Withdrawn while Stripe was answering: its page must not stay open beside another one.
+        await expireStripeCheckout(prepared.secretKey, checkout.sessionId, deps.stripeFetch);
+        throw conflict('This payment request was replaced by another one. Reload the quote.');
+      }
+      payment = updated;
     } catch (error) {
       // Nothing was asked of the customer: the request is withdrawn and the reason shown.
       await withTenant(deps.db, actor.tenantId, (tx) =>
         tx
           .update(payments)
           .set({ status: 'cancelled', updatedAt: now })
-          .where(and(eq(payments.tenantId, actor.tenantId), eq(payments.id, payment.id))),
+          .where(
+            and(
+              eq(payments.tenantId, actor.tenantId),
+              eq(payments.id, payment.id),
+              eq(payments.status, 'pending'),
+            ),
+          ),
       );
       if (error instanceof PaymentError) throw ruleViolation(error.message);
       throw error;
@@ -341,6 +367,8 @@ export async function requestPayment(
       const sent = await textCustomer(deps, tx, actor.tenantId, payment.contactId, {
         body: `${tenant?.name ?? 'Payment'}: you can pay for your accepted quote here: ${payment.url}`,
         idempotencyKey: `payment:${payment.id}:link`,
+        // The customer may have agreed to be contacted since the first try.
+        retryBlocked: true,
         purpose: 'payment_request',
         now,
       });
@@ -363,6 +391,8 @@ export async function requestPayment(
 
 export type PaymentEventOutcome =
   | 'paid'
+  /** Money arrived for a quote that was already paid. A person has to give one back. */
+  | 'paid_twice'
   | 'already_paid'
   | 'expired'
   | 'duplicate'
@@ -395,7 +425,8 @@ export async function handleStripeEvent(
     now,
   );
 
-  return withTenant(deps.db, tenantId, async (tx) => {
+  const replaced: string[] = [];
+  const outcome = await withTenant(deps.db, tenantId, async (tx) => {
     const record = async (outcome: PaymentEventOutcome) => {
       const inserted = await tx
         .insert(paymentEvents)
@@ -471,12 +502,23 @@ export async function handleStripeEvent(
       return 'amount_mismatch';
     }
 
+    const [earlier] = await tx
+      .select({ id: payments.id })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.tenantId, tenantId),
+          eq(payments.quoteId, payment.quoteId),
+          eq(payments.status, 'paid'),
+        ),
+      )
+      .limit(1);
     await tx
       .update(payments)
       .set({ status: 'paid', paidAt: now, updatedAt: now })
       .where(and(eq(payments.tenantId, tenantId), eq(payments.id, payment.id)));
     // Any other open request for the same quote must not be paid as well.
-    await tx
+    const others = await tx
       .update(payments)
       .set({ status: 'cancelled', url: null, updatedAt: now })
       .where(
@@ -485,7 +527,9 @@ export async function handleStripeEvent(
           eq(payments.quoteId, payment.quoteId),
           eq(payments.status, 'pending'),
         ),
-      );
+      )
+      .returning({ sessionId: payments.providerSessionId });
+    for (const other of others) if (other.sessionId) replaced.push(other.sessionId);
     const [quote] = await tx
       .select({ leadId: quotes.leadId, number: quotes.number })
       .from(quotes)
@@ -497,7 +541,11 @@ export async function handleStripeEvent(
       leadId: quote?.leadId ?? null,
       type: 'payment_received',
       actorUserId: null,
-      data: { number: String(quote?.number ?? ''), amountCents: payment.amountCents },
+      data: {
+        number: String(quote?.number ?? ''),
+        amountCents: payment.amountCents,
+        ...(earlier ? { duplicate: true } : {}),
+      },
       createdAt: now,
     });
     if (quote?.leadId) {
@@ -521,12 +569,22 @@ export async function handleStripeEvent(
     await recordAudit(tx, {
       tenantId,
       actorUserId: null,
-      action: 'payment.paid',
+      action: earlier ? 'payment.paid_twice' : 'payment.paid',
       targetType: 'payment',
       targetId: payment.id,
       metadata: { amountCents: payment.amountCents, provider: 'stripe' },
     });
-    await record('paid');
-    return 'paid';
+    const result = earlier ? 'paid_twice' : 'paid';
+    await record(result);
+    return result;
   });
+  // After the payment is stored. A page that could not be closed is noticed if it is ever paid.
+  for (const sessionId of replaced) {
+    await expireStripeCheckout(
+      decryptSecret(key, connection.encryptedSecretKey),
+      sessionId,
+      deps.stripeFetch,
+    );
+  }
+  return outcome;
 }

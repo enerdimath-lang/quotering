@@ -131,6 +131,14 @@ function NumbersCard() {
       ) : (
         <div className="qr-stack">
           {remove.isError ? <Alert tone="danger">{errorMessage(remove.error)}</Alert> : null}
+          {numbers.data.items.some((number) => !number.approved) ? (
+            <Alert tone="info" title="A number is waiting for approval">
+              <p>
+                QuoteRing checks that a new number is yours. Calls and texts start working once it
+                is approved.
+              </p>
+            </Alert>
+          ) : null}
           {numbers.data.items.length === 0 ? (
             <EmptyState
               title="No numbers yet"
@@ -142,7 +150,14 @@ function NumbersCard() {
                 <tr key={number.id}>
                   <td>{number.number}</td>
                   <td>{number.label}</td>
-                  <td>{describe(number)}</td>
+                  <td>
+                    {describe(number)}
+                    {number.approved ? null : (
+                      <div>
+                        <Badge tone="warning">Waiting for approval</Badge>
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {canManage ? (
                       <div className="qr-row">
@@ -313,6 +328,7 @@ function RepliesCard() {
       enabled: values.enabled === 'on',
       replyAfterHours: values.replyAfterHours === 'on',
       respectQuietHours: values.respectQuietHours === 'on',
+      screenCalls: values.screenCalls === 'on',
       missedCallTemplate: values.missedCallTemplate ?? '',
       afterHoursTemplate: values.afterHoursTemplate ?? '',
       ringSeconds: Number(values.ringSeconds),
@@ -358,6 +374,12 @@ function RepliesCard() {
               defaultValue={settings.data.ringSeconds}
               error={errors.ringSeconds}
             />
+            <CheckboxField
+              label="Press 1 to take a forwarded call"
+              name="screenCalls"
+              defaultChecked={settings.data.screenCalls}
+              hint="Keeps your voicemail from answering customers. Without it, a call your voicemail takes counts as answered and gets no text."
+            />
             <TextAreaField
               label="Text sent when you are open"
               name="missedCallTemplate"
@@ -384,7 +406,7 @@ function RepliesCard() {
               label={`Do not text between ${settings.data.quietHours.start} and ${settings.data.quietHours.end}`}
               name="respectQuietHours"
               defaultChecked={settings.data.respectQuietHours}
-              hint="A call missed during these hours still becomes a lead. The text is not sent later."
+              hint="A call missed during these hours still becomes a lead, and the caller is texted when they end."
             />
             <TextField
               label="Test numbers"

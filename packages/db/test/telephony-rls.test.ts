@@ -16,6 +16,7 @@ const {
   phoneNumbers,
   calls,
   conversations,
+  emergencyAlerts,
   messages,
   messageDeliveries,
   suppressions,
@@ -72,6 +73,10 @@ beforeAll(async () => {
         [s.conversation, s.tenant, s.numberId, s.contact, s.customer],
       );
       await admin.query(
+        'insert into emergency_alerts (id, tenant_id, conversation_id) values ($1, $2, $3)',
+        [newId(), s.tenant, s.conversation],
+      );
+      await admin.query(
         `insert into messages (id, tenant_id, conversation_id, direction, author, body, purpose, status, call_id)
          values ($1, $2, $3, 'outbound', 'system', 'Sorry we missed you', 'missed_call_reply', 'sent', $4)`,
         [s.message, s.tenant, s.conversation, s.call],
@@ -103,6 +108,7 @@ const TABLES = [
   ['phone_numbers', phoneNumbers],
   ['calls', calls],
   ['conversations', conversations],
+  ['emergency_alerts', emergencyAlerts],
   ['messages', messages],
   ['message_deliveries', messageDeliveries],
   ['suppressions', suppressions],

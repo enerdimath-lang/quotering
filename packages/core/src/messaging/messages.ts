@@ -2,10 +2,13 @@ import {
   and,
   desc,
   eq,
+  exists,
+  gt,
   gte,
   inArray,
   isNull,
   newId,
+  or,
   schema,
   sql,
   withTenant,
@@ -13,8 +16,10 @@ import {
 } from '@quotering/db';
 import {
   countryProfile,
+  detectSafetyPhrase,
   inQuietHours,
   keywordIntent,
+  minutesUntilQuietEnds,
   localTimeIn,
   OPEN_LEAD_STATUSES,
   EMPTY_UTM,
@@ -24,13 +29,14 @@ import {
   type MessagePurpose,
   type MessageStatus,
 } from '@quotering/shared';
+import { acknowledgeEmergency } from '../alerts/staff';
 import { ChannelError } from '../channels/types';
 import type { DeliveryEvent, InboundMessageEvent } from '../channels/twilio';
 import { clock } from '../identity/context';
 import { aiTurnJob, sendMessageJob, SEND_RETRY_LIMIT } from '../jobRegistry';
 import { createLeadIn, lockKey, matchContact } from '../leads/intake';
 import { messagesThisMonth, readEntitlements } from '../identity/plans';
-import { parseAiSettings, readProfileRow } from '../setup/profile';
+import { parseAiSettings, parseEmergencySettings, readProfileRow } from '../setup/profile';
 import {
   availableChannels,
   findCalledNumber,
@@ -39,6 +45,7 @@ import {
 } from './numbers';
 
 const {
+  appointments,
   phoneNumbers,
   conversations,
   messages,
@@ -57,6 +64,8 @@ type NumberRow = typeof phoneNumbers.$inferSelect;
 const AUTOMATED: readonly MessagePurpose[] = ['missed_call_reply', 'marketing', 'follow_up'];
 const MISSED_CALL_REPLY_GAP_MS = 30 * 60 * 1000;
 const AUTOMATED_PER_DAY = 3;
+/** A customer who booked or bought this recently is writing about that work, not a new request. */
+const RECENT_WORK_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ---- Provider events, once ----
 
@@ -86,7 +95,7 @@ export interface GateInput {
   purpose: MessagePurpose;
   contactId: string;
   conversationId: string;
-  number: Pick<NumberRow, 'smsEnabled' | 'whatsappEnabled'>;
+  number: Pick<NumberRow, 'smsEnabled' | 'whatsappEnabled' | 'approvedAt'>;
   now: Date;
 }
 
@@ -95,7 +104,8 @@ export interface GateInput {
  * it twice: when it is created and again just before it is handed to the provider. Returns the
  * reason for a refusal, or null when the message may be sent.
  *
- * Order: missed-call replies switched on, test mode, channel, opt-out, consent, quiet hours, rate.
+ * Order: business active, number approved, missed-call replies switched on, test mode, plan
+ * allowance, channel, opt-out, consent, rate, quiet hours.
  */
 export async function sendGate(
   deps: Pick<MessagingDeps, 'whatsappEnabled'>,
@@ -107,6 +117,16 @@ export async function sendGate(
   const settings = parseRecoverySettings(profile?.recoverySettings);
   const country = countryProfile(profile?.country ?? null);
 
+  if (!input.number.approvedAt) return 'number_not_approved';
+  // An opt-out confirmation is owed to the customer even then.
+  if (input.purpose !== 'opt_out_confirmation') {
+    const [tenant] = await tx
+      .select({ status: tenants.status })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    if (tenant?.status !== 'active') return 'tenant_suspended';
+  }
+
   if (input.purpose === 'missed_call_reply' && !settings.enabled) return 'recovery_disabled';
 
   // Until a business goes live, nothing reaches real customers.
@@ -114,8 +134,8 @@ export async function sendGate(
     return 'test_mode';
   }
 
-  // An opt-out confirmation always goes out: it is owed to the customer whatever the plan says.
-  if (input.purpose !== 'opt_out_confirmation') {
+  // An opt-out confirmation and advice on danger go out whatever the plan says.
+  if (input.purpose !== 'opt_out_confirmation' && input.purpose !== 'safety') {
     const { limits } = await readEntitlements(tx, tenantId);
     if (
       limits.messagesPerMonth !== null &&
@@ -183,11 +203,14 @@ export async function sendGate(
           ? inQuietHours(localTimeIn(profile.timeZone, input.now).minutes, country.quietHours)
           : false
         : false;
-    if (quiet) return 'quiet_hours';
 
     const since = new Date(input.now.getTime() - 24 * 60 * 60 * 1000);
     const recent = await tx
-      .select({ purpose: messages.purpose, createdAt: messages.createdAt })
+      .select({
+        purpose: messages.purpose,
+        status: messages.status,
+        createdAt: messages.createdAt,
+      })
       .from(messages)
       .where(
         and(
@@ -205,11 +228,14 @@ export async function sendGate(
       recent.some(
         (message) =>
           message.purpose === 'missed_call_reply' &&
-          input.now.getTime() - message.createdAt.getTime() < MISSED_CALL_REPLY_GAP_MS,
+          // One already waiting for the morning answers every call of the night.
+          (message.status === 'queued' ||
+            input.now.getTime() - message.createdAt.getTime() < MISSED_CALL_REPLY_GAP_MS),
       )
     ) {
       return 'rate_limited';
     }
+    if (quiet) return 'quiet_hours';
   }
   return null;
 }
@@ -246,11 +272,29 @@ export async function findOrCreateConversation(
   return row.id;
 }
 
-/** The newest lead of a contact that still needs attention, if any. */
+/** When the quiet hours that hold a message back now are over. */
+async function quietHoursEnd(tx: Tx, tenantId: string, now: Date): Promise<Date> {
+  const profile = await readProfileRow(tx, tenantId);
+  const { quietHours } = countryProfile(profile?.country ?? null);
+  const zone = profile?.timeZone;
+  if (!zone) return now;
+  const end = new Date(
+    now.getTime() + minutesUntilQuietEnds(localTimeIn(zone, now).minutes, quietHours) * 60_000,
+  );
+  // Clocks may have changed during the night: never an hour too early.
+  const early = minutesUntilQuietEnds(localTimeIn(zone, end).minutes, quietHours);
+  return new Date(end.getTime() + early * 60_000);
+}
+
+/**
+ * The lead a customer's call or message is about: the newest that still needs attention, or else
+ * work they recently booked or bought. Null when it is a new request.
+ */
 export async function openLeadOf(
   tx: Tx,
   tenantId: string,
   contactId: string,
+  now: Date,
 ): Promise<string | null> {
   const [row] = await tx
     .select({ id: leads.id })
@@ -264,7 +308,36 @@ export async function openLeadOf(
     )
     .orderBy(desc(leads.createdAt), desc(leads.id))
     .limit(1);
-  return row?.id ?? null;
+  if (row) return row.id;
+  const [recent] = await tx
+    .select({ id: leads.id })
+    .from(leads)
+    .where(
+      and(
+        eq(leads.tenantId, tenantId),
+        eq(leads.contactId, contactId),
+        inArray(leads.status, ['booked', 'won']),
+        or(
+          gte(leads.updatedAt, new Date(now.getTime() - RECENT_WORK_MS)),
+          exists(
+            tx
+              .select({ id: appointments.id })
+              .from(appointments)
+              .where(
+                and(
+                  eq(appointments.tenantId, tenantId),
+                  eq(appointments.leadId, leads.id),
+                  inArray(appointments.status, ['scheduled', 'pending_approval']),
+                  gte(appointments.endsAt, now),
+                ),
+              ),
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(leads.updatedAt), desc(leads.id))
+    .limit(1);
+  return recent?.id ?? null;
 }
 
 // ---- Creating an outbound message ----
@@ -276,7 +349,11 @@ export interface NewMessage {
   to: string;
   number: NumberRow;
   body: string;
+  /** Used instead when the message has to wait for the end of quiet hours. */
+  deferredBody?: string;
   purpose: MessagePurpose;
+  /** Someone asked again: when the first attempt was held back, check the rules once more. */
+  retryBlocked?: boolean;
   /** One message per key: creating it again returns the first one. */
   idempotencyKey: string;
   callId?: string | null;
@@ -304,7 +381,13 @@ export async function queueMessage(
     .from(messages)
     .where(and(eq(messages.tenantId, tenantId), eq(messages.idempotencyKey, input.idempotencyKey)))
     .limit(1);
-  if (existing) {
+  if (existing?.status === 'blocked' && input.retryBlocked) {
+    // The refused one stays on record and gives up its key to the new attempt.
+    await tx
+      .update(messages)
+      .set({ idempotencyKey: `${input.idempotencyKey}:blocked:${existing.id}` })
+      .where(and(eq(messages.tenantId, tenantId), eq(messages.id, existing.id)));
+  } else if (existing) {
     return {
       messageId: existing.id,
       status: existing.status,
@@ -312,7 +395,7 @@ export async function queueMessage(
     };
   }
 
-  const blockedReason = await sendGate(deps, tx, tenantId, {
+  const refusal = await sendGate(deps, tx, tenantId, {
     channel: input.channel,
     to: input.to,
     purpose: input.purpose,
@@ -321,6 +404,12 @@ export async function queueMessage(
     number: input.number,
     now,
   });
+  // A caller at night is answered in the morning. Other messages held back at night are dropped.
+  const startAfter =
+    refusal === 'quiet_hours' && input.purpose === 'missed_call_reply'
+      ? await quietHoursEnd(tx, tenantId, now)
+      : undefined;
+  const blockedReason = startAfter ? null : refusal;
   const status: MessageStatus = blockedReason ? 'blocked' : 'queued';
   const messageId = newId();
   await tx.insert(messages).values({
@@ -330,7 +419,7 @@ export async function queueMessage(
     direction: 'outbound',
     author: input.author ?? 'system',
     authorMembershipId: input.authorMembershipId ?? null,
-    body: input.body,
+    body: startAfter ? (input.deferredBody ?? input.body) : input.body,
     purpose: input.purpose,
     status,
     blockedReason,
@@ -340,7 +429,11 @@ export async function queueMessage(
     createdAt: now,
   });
   if (!blockedReason) {
-    await deps.jobs.enqueue(sendMessageJob, { tenantId, messageId }, { tx });
+    await deps.jobs.enqueue(
+      sendMessageJob,
+      { tenantId, messageId },
+      { tx, ...(startAfter ? { startAfter } : {}) },
+    );
   }
   return { messageId, status, blockedReason };
 }
@@ -453,7 +546,7 @@ export async function sendQueuedMessage(
         id: newId(),
         tenantId,
         contactId: claimed.contactId,
-        leadId: await openLeadOf(tx, tenantId, claimed.contactId),
+        leadId: await openLeadOf(tx, tenantId, claimed.contactId, now),
         type: 'message_sent',
         actorUserId: null,
         data: { body: claimed.body, purpose: claimed.purpose, channel: claimed.request.channel },
@@ -508,6 +601,23 @@ async function sendGateForRetry(
   now: Date,
 ): Promise<BlockReason | null> {
   if (!message.purpose || conversation.channel === 'web_chat') return null;
+  if (message.purpose === 'missed_call_reply') {
+    // It may have waited all night. By now someone may have written to the customer.
+    const [later] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.tenantId, tenantId),
+          eq(messages.conversationId, conversation.id),
+          inArray(messages.author, ['staff', 'assistant']),
+          inArray(messages.status, ['queued', 'sending', 'sent', 'delivered', 'unconfirmed']),
+          gt(messages.createdAt, message.createdAt),
+        ),
+      )
+      .limit(1);
+    if (later) return 'superseded';
+  }
   const reason = await sendGate(deps, tx, tenantId, {
     channel: conversation.channel,
     to: conversation.address,
@@ -557,6 +667,10 @@ export async function handleInboundMessage(
       now,
     );
     if (!fresh) return { handled: true as const, duplicate: true };
+    // One of the business's own emergency contacts, answering a call-out.
+    if (await acknowledgeEmergency(tx, tenantId, event.from, event.body, now)) {
+      return { handled: true as const, duplicate: false };
+    }
 
     const [tenant] = await tx
       .select({ name: tenants.name })
@@ -595,7 +709,7 @@ export async function handleInboundMessage(
       providerMessageId: event.messageId,
       createdAt: now,
     });
-    let leadId = await openLeadOf(tx, tenantId, match.contactId);
+    let leadId = await openLeadOf(tx, tenantId, match.contactId, now);
     if (!leadId && intent === null) {
       const created = await createLeadIn(
         tx,
@@ -668,9 +782,14 @@ export async function handleInboundMessage(
         .limit(1);
       ordinary = !optedOut;
     }
-    if (ordinary && conversation?.aiMode === 'active') {
+    if (ordinary) {
       const profile = await readProfileRow(tx, tenantId);
-      if (parseAiSettings(profile?.aiSettings).enabled) {
+      const { keywords } = parseEmergencySettings(profile?.emergencySettings);
+      // Danger is acted on whoever is answering, also with the assistant switched off.
+      if (
+        (conversation?.aiMode === 'active' && parseAiSettings(profile?.aiSettings).enabled) ||
+        detectSafetyPhrase(event.body, keywords)
+      ) {
         await deps.jobs.enqueue(
           aiTurnJob,
           { tenantId, conversationId, messageId: inboundId },

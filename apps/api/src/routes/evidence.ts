@@ -1,9 +1,11 @@
 import {
+  assertUploadOpen,
   createEvidenceRequest,
   deleteEvidence,
   getEvidenceSettings,
   getPublicUpload,
   listEvidence,
+  notFound,
   publicUpload,
   readEvidenceFile,
   reviewEvidence,
@@ -202,6 +204,13 @@ export const evidencePublicRoutes: FastifyPluginAsyncZod = async (app) => {
       // A link takes a fixed number of files, so this only has to stop a flood of refused ones.
       config: { access: access.public, rateLimit: { max: limit * 3, timeWindow: '10 minutes' } },
       bodyLimit: MAX_VIDEO_BYTES,
+      // Before the file is read, so a made-up link cannot fill the server's memory.
+      preParsing: async (request) => {
+        const params = slugParams.safeParse(request.params);
+        const headers = linkHeaders.safeParse(request.headers);
+        if (!params.success || !headers.success) throw notFound('Page');
+        await assertUploadOpen(deps, params.data.slug, headers.data['x-link-token']);
+      },
       schema: {
         params: slugParams,
         headers: linkHeaders,

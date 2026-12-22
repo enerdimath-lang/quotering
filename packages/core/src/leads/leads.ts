@@ -13,11 +13,13 @@ import {
   type Tx,
 } from '@quotering/db';
 import {
+  CONSENT_METHOD_LABELS,
   decodeCursor,
   encodeCursor,
   OPEN_LEAD_STATUSES,
   LEAD_STATUSES,
   roleHasPermission,
+  type ConsentMethod,
   type Contact,
   type Duplicate,
   type Lead,
@@ -457,6 +459,55 @@ export async function assignLead(
     });
     return toLead(await readLead(tx, actor.tenantId, leadId));
   });
+}
+
+/**
+ * Staff record what the customer told them about messages on their request. The latest answer
+ * counts. It does not undo a STOP: only the customer can, by texting START.
+ */
+export async function recordContactConsent(
+  deps: LeadDeps,
+  actor: TenantActor,
+  leadId: string,
+  input: { granted: boolean; method: ConsentMethod },
+): Promise<LeadDetail> {
+  const now = clock(deps);
+  await withTenant(deps.db, actor.tenantId, async (tx) => {
+    const { lead } = await readLead(tx, actor.tenantId, leadId);
+    const how = CONSENT_METHOD_LABELS[input.method].toLowerCase();
+    await tx.insert(consentRecords).values({
+      id: newId(),
+      tenantId: actor.tenantId,
+      contactId: lead.contactId,
+      purpose: 'contact',
+      granted: input.granted,
+      source: 'staff',
+      wording: input.granted
+        ? `Agreed to phone calls, texts and emails about their request (${how}), recorded by staff.`
+        : `Asked not to be messaged about their request (${how}), recorded by staff.`,
+      recordedByUserId: actor.userId,
+      createdAt: now,
+    });
+    await tx.insert(timelineEvents).values({
+      id: newId(),
+      tenantId: actor.tenantId,
+      contactId: lead.contactId,
+      leadId,
+      type: 'consent_recorded',
+      actorUserId: actor.userId,
+      data: { granted: input.granted, method: input.method },
+      createdAt: now,
+    });
+    await recordAudit(tx, {
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      action: 'consent.recorded',
+      targetType: 'contact',
+      targetId: lead.contactId,
+      metadata: { purpose: 'contact', granted: input.granted, method: input.method },
+    });
+  });
+  return getLead(deps, actor, leadId);
 }
 
 export async function addLeadNote(

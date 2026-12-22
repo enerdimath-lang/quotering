@@ -8,6 +8,7 @@ import {
   listDuplicates,
   listLeads,
   mergeDuplicate,
+  recordContactConsent,
   updateLeadStatus,
 } from '@quotering/core';
 import {
@@ -23,6 +24,7 @@ import {
   leadSchema,
   mergeRequestSchema,
   okResponseSchema,
+  recordConsentRequestSchema,
   timelineEventSchema,
   updateLeadRequestSchema,
 } from '@quotering/shared';
@@ -52,6 +54,20 @@ export const leadRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => listLeads(deps, requireActor(request), request.query),
+  );
+
+  app.post(
+    '/leads/:leadId/consent',
+    {
+      config: { access: access.tenant('contacts:write') },
+      schema: {
+        params: leadParams,
+        body: recordConsentRequestSchema,
+        response: { 200: leadDetailSchema },
+      },
+    },
+    async (request) =>
+      recordContactConsent(deps, requireActor(request), request.params.leadId, request.body),
   );
 
   app.get(

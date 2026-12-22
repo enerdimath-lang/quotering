@@ -12,6 +12,7 @@ import {
 } from '@quotering/db';
 import { splitName, type IntegrationProviderName, type SyncRecord } from '@quotering/shared';
 import type { INTEGRATION_SYNC_STATUSES } from '@quotering/shared';
+import { notifyStaff } from '../alerts/staff';
 import { notFound } from '../errors';
 import { recordAudit } from '../identity/audit';
 import { clock } from '../identity/context';
@@ -24,6 +25,7 @@ import { integrationsAllowed } from './events';
 import { webhookPayload } from './webhooks';
 
 const {
+  calls,
   contactIdentities,
   contacts,
   integrationConnections,
@@ -31,11 +33,47 @@ const {
   outboundEvents,
   services,
   syncRecords,
+  timelineEvents,
   webhookDeliveries,
   webhookEndpoints,
 } = schema;
 
 // ---- Handing events on ----
+
+/** Tells the business's own people about an event, on every plan. */
+async function notifyStaffOf(
+  deps: IntegrationDeps,
+  tx: Tx,
+  event: typeof outboundEvents.$inferSelect,
+): Promise<void> {
+  const { tenantId, entityId } = event;
+  if (event.type === 'appointment.booked') {
+    await notifyStaff(deps, tx, tenantId, 'appointment_booked', { appointmentId: entityId });
+  } else if (event.type === 'quote.accepted') {
+    await notifyStaff(deps, tx, tenantId, 'quote_accepted', { quoteId: entityId });
+  } else if (event.type === 'lead.created') {
+    // A missed call has its own notice, and nobody needs to hear of a lead a colleague typed in.
+    const [created] = await tx
+      .select({ by: timelineEvents.actorUserId })
+      .from(timelineEvents)
+      .where(
+        and(
+          eq(timelineEvents.tenantId, tenantId),
+          eq(timelineEvents.leadId, entityId),
+          eq(timelineEvents.type, 'lead_created'),
+        ),
+      )
+      .limit(1);
+    const [call] = await tx
+      .select({ id: calls.id })
+      .from(calls)
+      .where(and(eq(calls.tenantId, tenantId), eq(calls.leadId, entityId)))
+      .limit(1);
+    if (created && !created.by && !call) {
+      await notifyStaff(deps, tx, tenantId, 'new_lead', { leadId: entityId });
+    }
+  }
+}
 
 /**
  * Hands recorded events on: one delivery per matching webhook address, and a copy of each new lead
@@ -74,6 +112,7 @@ export async function dispatchOutboundEvents(
         )
         .returning();
       if (!claimed) return 0;
+      await notifyStaffOf(deps, tx, claimed);
       if (!(await integrationsAllowed(tx, event.tenantId))) return 1;
 
       const endpoints = await tx

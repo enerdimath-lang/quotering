@@ -60,6 +60,7 @@ const aNumber = (overrides: Record<string, unknown> = {}) => ({
   smsEnabled: true,
   voiceEnabled: true,
   whatsappEnabled: false,
+  approved: true,
   createdAt: ISO,
   ...overrides,
 });
@@ -69,6 +70,7 @@ const settings = (overrides: Record<string, unknown> = {}) => ({
   missedCallTemplate: 'Hi, this is {business}. Sorry we missed your call.',
   afterHoursTemplate: 'Hi, this is {business}. We are closed right now.',
   ringSeconds: 20,
+  screenCalls: true,
   respectQuietHours: true,
   testRecipients: [],
   quietHours: { start: '21:00', end: '08:00' },
@@ -289,6 +291,7 @@ describe('phone and text replies page', () => {
         enabled: true,
         replyAfterHours: true,
         respectQuietHours: true,
+        screenCalls: true,
         missedCallTemplate: 'Hi, this is {business}. Sorry we missed your call.',
         afterHoursTemplate: 'Hi, this is {business}. We are closed right now.',
         ringSeconds: 20,

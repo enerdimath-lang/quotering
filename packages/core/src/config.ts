@@ -126,6 +126,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (config.NODE_ENV === 'production' && !config.WEB_ORIGIN.startsWith('https://')) {
     throw new ConfigError(['WEB_ORIGIN must use https in production']);
   }
+  // Guessing would be wrong either way: with too few, everyone behind a load balancer shares one
+  // sign-in limit; with too many, a client can invent its own address.
+  if (config.NODE_ENV === 'production' && !env.TRUST_PROXY_HOPS?.trim()) {
+    throw new ConfigError([
+      'TRUST_PROXY_HOPS is required in production: the number of proxies in front of the API, or 0',
+    ]);
+  }
   if (config.NODE_ENV === 'production' && !config.SMTP_URL) {
     throw new ConfigError(['SMTP_URL is required in production']);
   }

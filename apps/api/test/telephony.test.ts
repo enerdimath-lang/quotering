@@ -36,6 +36,8 @@ const PATHS = {
   smsStatus: '/webhooks/twilio/sms/status',
 };
 
+const SCREEN = '/webhooks/twilio/voice/screen';
+
 let counter = Math.floor(Math.random() * 700000);
 /** A different valid US number each time. */
 const newPhone = () => `+1628${String(2000000 + (counter += 1)).padStart(7, '0')}`;
@@ -235,7 +237,10 @@ describe('incoming calls', () => {
     const from = newPhone();
     const params = { CallSid: newSid('CA'), To: b.number, From: from };
     const first = await provider(PATHS.voice, params);
-    expect(first.body).toContain(`<Number>${b.forwardTo}</Number>`);
+    // Whoever picks up is asked to press 1 first, so a voicemail cannot take the call.
+    expect(first.body).toContain(
+      `<Number url="${BASE}${SCREEN}" method="POST">${b.forwardTo}</Number>`,
+    );
     expect(first.body).toContain('timeout="25"');
     expect(first.body).toContain(`action="${BASE}${PATHS.dial}"`);
     // A repeated delivery gets the same instructions and no second call.
@@ -467,10 +472,41 @@ describe('when a reply must not be sent', () => {
     await blocked(b, 'suppressed', from);
   });
 
-  it('it is the middle of the night where the business is', async () => {
+  it('a night-time reply waits for the morning, once, and goes out then', async () => {
+    const b = await business({ timeZone: 'America/New_York' });
+    const night = nextNewYorkHour(3);
+    fixedNow = night;
+    const { from } = await missedCall(b);
+    expect(await t.runJobs()).toEqual(['recovered']);
+    // A second call the same night is answered by the reply that already waits.
+    fixedNow = new Date(night.getTime() + 60 * 60 * 1000);
+    await missedCall(b, { from });
+    expect(await t.runJobs()).toEqual(['recovered']);
+    const statuses = (await messagesOf(b.tenantId)).map((m) => [m.status, m.blocked_reason]);
+    expect(statuses).toEqual([
+      ['queued', null],
+      ['blocked', 'rate_limited'],
+    ]);
+    expect(t.sender.sent).toHaveLength(0);
+
+    // 7:59 is still night; at 8:00 it goes.
+    fixedNow = new Date(night.getTime() + (4 * 60 + 29) * 60 * 1000);
+    expect(await t.runJobs()).toEqual([]);
+    fixedNow = new Date(night.getTime() + (4 * 60 + 31) * 60 * 1000);
+    expect(await t.runJobs()).toEqual(['sent']);
+    expect(t.sender.to(from ?? '')).toHaveLength(1);
+    expect(t.sender.sent[0]?.body).not.toContain('closed right now');
+  });
+
+  it('a waiting night-time reply is dropped when the caller has opted out by the morning', async () => {
     const b = await business({ timeZone: 'America/New_York' });
     fixedNow = nextNewYorkHour(3);
-    await blocked(b, 'quiet_hours');
+    const { from } = await missedCall(b);
+    expect(await t.runJobs()).toEqual(['recovered']);
+    await send('POST', b, '/suppressions', { address: from });
+    fixedNow = new Date(fixedNow.getTime() + 5 * 60 * 60 * 1000);
+    expect(await t.runJobs()).toEqual(['blocked']);
+    expect(t.sender.sent).toHaveLength(0);
   });
 
   it('quiet hours can be switched off by the business for replies to callers', async () => {

@@ -43,6 +43,7 @@ describe('loadConfig', () => {
       loadConfig({
         ...valid,
         NODE_ENV: 'production',
+        TRUST_PROXY_HOPS: '1',
         WEB_ORIGIN: 'https://app.example.com',
         SMTP_URL: 'smtps://u:p@smtp.example.com',
         FILE_URL_SIGNING_KEY: SIGNING_KEY,
@@ -52,14 +53,34 @@ describe('loadConfig', () => {
 
   it('requires a mail server in production', () => {
     expect(() =>
-      loadConfig({ ...valid, NODE_ENV: 'production', WEB_ORIGIN: 'https://app.example.com' }),
+      loadConfig({
+        ...valid,
+        NODE_ENV: 'production',
+        TRUST_PROXY_HOPS: '0',
+        WEB_ORIGIN: 'https://app.example.com',
+      }),
     ).toThrow(/SMTP_URL is required/);
+  });
+
+  it('requires the number of proxies to be stated in production, where 0 is an answer', () => {
+    const production = {
+      ...valid,
+      NODE_ENV: 'production',
+      WEB_ORIGIN: 'https://app.example.com',
+      SMTP_URL: 'smtps://u:p@smtp.example.com',
+      FILE_URL_SIGNING_KEY: SIGNING_KEY,
+    };
+    expect(() => loadConfig(production)).toThrow(/TRUST_PROXY_HOPS is required in production/);
+    expect(() => loadConfig({ ...production, TRUST_PROXY_HOPS: ' ' })).toThrow(/TRUST_PROXY_HOPS/);
+    expect(loadConfig({ ...production, TRUST_PROXY_HOPS: '0' }).TRUST_PROXY_HOPS).toBe(0);
+    expect(loadConfig(valid).TRUST_PROXY_HOPS).toBe(0);
   });
 
   it('requires a key for file links in production, of the right length', () => {
     const production = {
       ...valid,
       NODE_ENV: 'production',
+      TRUST_PROXY_HOPS: '1',
       WEB_ORIGIN: 'https://app.example.com',
       SMTP_URL: 'smtps://u:p@smtp.example.com',
     };
@@ -109,6 +130,7 @@ describe('loadConfig', () => {
         WEB_ORIGIN: 'https://app.example.com',
         SMTP_URL: 'smtps://u:p@smtp.example.com',
         FILE_URL_SIGNING_KEY: SIGNING_KEY,
+        TRUST_PROXY_HOPS: '1',
         PUBLIC_API_URL: 'http://api.example.com',
       }),
     ).toThrow(/PUBLIC_API_URL must use https/);

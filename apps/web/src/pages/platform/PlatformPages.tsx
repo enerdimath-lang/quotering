@@ -1,5 +1,6 @@
 import {
   okResponseSchema,
+  platformPhoneNumberListSchema,
   platformTenantPageSchema,
   platformUserPageSchema,
 } from '@quotering/shared';
@@ -16,7 +17,7 @@ import {
   Table,
   TextField,
 } from '@quotering/ui';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import type { z } from 'zod';
 import { apiRequest } from '../../lib/api';
@@ -194,6 +195,87 @@ export function PlatformTenantsPage() {
               </Button>
             </div>
           ) : null}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** Numbers businesses added. None takes calls or texts before someone here has confirmed it. */
+export function PlatformNumbersPage() {
+  const queryClient = useQueryClient();
+  const waiting = useQuery({
+    queryKey: ['platform', 'numbers'],
+    queryFn: ({ signal }) =>
+      apiRequest('/api/v1/platform/phone-numbers', {
+        schema: platformPhoneNumberListSchema,
+        signal,
+      }),
+  });
+  const decide = useMutation({
+    mutationFn: (input: { id: string; decision: 'approve' | 'reject' }) =>
+      apiRequest(`/api/v1/platform/phone-numbers/${input.id}/${input.decision}`, {
+        method: 'POST',
+        schema: okResponseSchema,
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['platform', 'numbers'] }),
+  });
+  return (
+    <div className="qr-stack">
+      <PageHeader
+        title="Phone numbers"
+        description="Numbers waiting for approval. Approve one only when you know it was bought for that business."
+      />
+      <Card>
+        <div className="qr-stack">
+          {decide.isError ? <Alert tone="danger">{errorMessage(decide.error)}</Alert> : null}
+          {waiting.isPending ? (
+            <LoadingState label="Loading numbers" />
+          ) : waiting.isError ? (
+            <ErrorState
+              title="Numbers could not be loaded"
+              action={<Button onClick={() => void waiting.refetch()}>Try again</Button>}
+            />
+          ) : waiting.data.items.length === 0 ? (
+            <EmptyState title="No numbers are waiting" />
+          ) : (
+            <Table
+              caption="Numbers waiting for approval"
+              columns={['Number', 'Business', 'Calls ring', 'Added', 'Actions']}
+            >
+              {waiting.data.items.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.number}</td>
+                  <td>{item.tenantName}</td>
+                  <td>{item.forwardTo ?? 'Nobody'}</td>
+                  <td>{formatDate(item.createdAt)}</td>
+                  <td>
+                    <span className="qr-row">
+                      <ConfirmButton
+                        label={`Approve ${item.number}`}
+                        question={`Let ${item.tenantName} use ${item.number}?`}
+                        confirmLabel="Approve"
+                        variant="primary"
+                        loading={decide.isPending && decide.variables.id === item.id}
+                        onConfirm={() => decide.mutate({ id: item.id, decision: 'approve' })}
+                      >
+                        Approve
+                      </ConfirmButton>
+                      <ConfirmButton
+                        label={`Reject ${item.number}`}
+                        question={`Take ${item.number} away from ${item.tenantName}?`}
+                        confirmLabel="Reject"
+                        loading={decide.isPending && decide.variables.id === item.id}
+                        onConfirm={() => decide.mutate({ id: item.id, decision: 'reject' })}
+                      >
+                        Reject
+                      </ConfirmButton>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
         </div>
       </Card>
     </div>

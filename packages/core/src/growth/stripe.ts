@@ -95,6 +95,27 @@ export async function createStripeCheckout(
   return { sessionId: body.id, url: body.url };
 }
 
+/** Closes a payment page, so it can no longer be paid. False when Stripe did not confirm it. */
+export async function expireStripeCheckout(
+  secretKey: string,
+  sessionId: string,
+  request: typeof fetch = fetch,
+): Promise<boolean> {
+  try {
+    const response = await request(
+      `${STRIPE_API}/checkout/sessions/${encodeURIComponent(sessionId)}/expire`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${secretKey}` },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Stripe refuses notifications older than this, and so does QuoteRing. */
 export const STRIPE_TOLERANCE_SECONDS = 300;
 

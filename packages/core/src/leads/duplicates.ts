@@ -1,4 +1,4 @@
-import { and, eq, ne, newId, or, schema, withTenant } from '@quotering/db';
+import { and, eq, inArray, ne, newId, not, or, schema, withTenant } from '@quotering/db';
 import type { Duplicate } from '@quotering/shared';
 import { badRequest, conflict, notFound } from '../errors';
 import { recordAudit } from '../identity/audit';
@@ -7,8 +7,38 @@ import type { TenantActor } from '../identity/tenants';
 import { lockKey, type LeadDeps } from './intake';
 import { loadDuplicates } from './leads';
 
-const { contacts, contactIdentities, consentRecords, leads, timelineEvents, duplicateCandidates } =
-  schema;
+const {
+  appointments,
+  calls,
+  campaignRecipients,
+  contacts,
+  contactIdentities,
+  consentRecords,
+  conversations,
+  duplicateCandidates,
+  evidenceItems,
+  evidenceRequests,
+  leads,
+  payments,
+  quotes,
+  reviewRequests,
+  timelineEvents,
+} = schema;
+
+/**
+ * Everything else that belongs to a customer. Estimates are missing on purpose: they can never be
+ * changed, and are always read through their lead. Campaign entries need care, see below.
+ */
+const OWNED = [
+  appointments,
+  calls,
+  conversations,
+  evidenceItems,
+  evidenceRequests,
+  payments,
+  quotes,
+  reviewRequests,
+] as const;
 
 export async function listDuplicates(deps: LeadDeps, actor: TenantActor): Promise<Duplicate[]> {
   return withTenant(deps.db, actor.tenantId, (tx) => loadDuplicates(tx, actor.tenantId));
@@ -23,8 +53,9 @@ export interface MergeResult {
 /**
  * Merges the two contacts of a pending pair into the one the reviewer chose to keep.
  *
- * Nothing is deleted: the other contact's requests, phone numbers, emails, consent answers and
- * history move to the kept contact, and the emptied contact is marked as merged into it.
+ * Nothing is deleted: the other contact's requests, visits, quotes, conversations, payments, phone
+ * numbers, emails, consent answers and history move to the kept contact, and the emptied contact
+ * is marked as merged into it.
  */
 export async function mergeDuplicate(
   deps: LeadDeps,
@@ -111,6 +142,33 @@ export async function mergeDuplicate(
       .update(consentRecords)
       .set({ contactId: keepContactId })
       .where(and(eq(consentRecords.tenantId, tenantId), eq(consentRecords.contactId, mergedId)));
+
+    for (const table of OWNED) {
+      await tx
+        .update(table)
+        .set({ contactId: keepContactId })
+        .where(and(eq(table.tenantId, tenantId), eq(table.contactId, mergedId)));
+    }
+    // A campaign names each customer once. Where it reached both, the merged entry stays behind.
+    const reached = tx
+      .select({ id: campaignRecipients.campaignId })
+      .from(campaignRecipients)
+      .where(
+        and(
+          eq(campaignRecipients.tenantId, tenantId),
+          eq(campaignRecipients.contactId, keepContactId),
+        ),
+      );
+    await tx
+      .update(campaignRecipients)
+      .set({ contactId: keepContactId })
+      .where(
+        and(
+          eq(campaignRecipients.tenantId, tenantId),
+          eq(campaignRecipients.contactId, mergedId),
+          not(inArray(campaignRecipients.campaignId, reached)),
+        ),
+      );
 
     // Other pending pairs that involved the merged contact now concern the kept one.
     const related = await tx

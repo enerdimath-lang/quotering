@@ -512,6 +512,8 @@ async function openRequest(tx: Tx, tenantId: string, token: string, now: Date) {
   return { request, remaining: Math.max(0, request.maxFiles - (used?.count ?? 0)) };
 }
 
+const LINK_FULL = 'This link has taken all the files it can. Ask the business for a new one.';
+
 export async function getPublicUpload(deps: EvidenceDeps, slug: string, token: string) {
   const tenant = await findPublicTenant(deps, slug);
   if (!tenant) throw notFound('Page');
@@ -525,6 +527,16 @@ export async function getPublicUpload(deps: EvidenceDeps, slug: string, token: s
       expiresAt: request.expiresAt.toISOString(),
     };
   });
+}
+
+/** Refuses a link that cannot take a file. Asked before the file itself is read. */
+export async function assertUploadOpen(
+  deps: EvidenceDeps,
+  slug: string,
+  token: string,
+): Promise<void> {
+  const { remaining } = await getPublicUpload(deps, slug, token);
+  if (remaining === 0) throw ruleViolation(LINK_FULL);
 }
 
 /** A customer sends one file through their link. */
@@ -542,9 +554,7 @@ export async function publicUpload(
     await lockKey(tx, `evidence-request:${first.request.id}`);
     const { request, remaining } = await openRequest(tx, tenant.id, token, now);
     if (remaining === 0) {
-      throw ruleViolation(
-        'This link has taken all the files it can. Ask the business for a new one.',
-      );
+      throw ruleViolation(LINK_FULL);
     }
     const stored = await store(
       deps,

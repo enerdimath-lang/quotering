@@ -1,4 +1,6 @@
 import {
+  CONSENT_METHOD_LABELS,
+  CONSENT_METHODS,
   DUPLICATE_REASON_LABELS,
   duplicateListSchema,
   LEAD_SOURCE_LABELS,
@@ -106,7 +108,14 @@ export function describeEvent(event: TimelineEvent): string {
       return 'Customer accepted the quote';
     case 'quote_rejected':
       return 'Customer declined the quote';
+    case 'consent_recorded':
+      return data.granted === true
+        ? 'Customer agreed to be contacted'
+        : 'Customer asked not to be messaged';
     case 'payment_received':
+      if (data.duplicate === true) {
+        return `Quote ${text(data.number)} was paid a second time. Give one payment back in Stripe.`;
+      }
       return text(data.number)
         ? `Stripe confirmed payment of quote ${text(data.number)}`
         : 'Stripe confirmed a payment';
@@ -150,6 +159,15 @@ export function LeadDetailPage() {
         method: 'PUT',
         body: { membershipId },
         schema: leadSchema,
+      }),
+    onSuccess: refresh,
+  });
+  const saveConsent = useMutation({
+    mutationFn: (body: { granted: boolean; method: string }) =>
+      apiRequest(`${base}/leads/${leadId}/consent`, {
+        method: 'POST',
+        body,
+        schema: leadDetailSchema,
       }),
     onSuccess: refresh,
   });
@@ -287,6 +305,48 @@ export function LeadDetailPage() {
             {contact.consents.some((c) => c.purpose === 'marketing' && c.granted) ? 'Yes' : 'No'}
           </dd>
         </dl>
+        {can(membership, 'contacts:write') ? (
+          <form
+            className="qr-form"
+            aria-label="Record the customer's answer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const values = formValues(event.currentTarget);
+              saveConsent.mutate({ granted: values.answer === 'yes', method: values.method ?? '' });
+            }}
+          >
+            {saveConsent.isError ? (
+              <Alert tone="danger">{errorMessage(saveConsent.error)}</Alert>
+            ) : null}
+            <p className="qr-muted">
+              Quotes, reminders and payment links are texted only to customers who agreed. Record
+              what the customer told you.
+            </p>
+            <div className="qr-grid-2">
+              <SelectField
+                label="May we contact you about this request?"
+                name="answer"
+                options={[
+                  { value: 'yes', label: 'Yes, they agreed' },
+                  { value: 'no', label: 'No, they do not want messages' },
+                ]}
+              />
+              <SelectField
+                label="How they told you"
+                name="method"
+                options={CONSENT_METHODS.map((value) => ({
+                  value,
+                  label: CONSENT_METHOD_LABELS[value],
+                }))}
+              />
+            </div>
+            <div>
+              <Button type="submit" loading={saveConsent.isPending}>
+                Save answer
+              </Button>
+            </div>
+          </form>
+        ) : null}
         {can(membership, 'contacts:delete') ? <DeleteCustomerData contactId={contact.id} /> : null}
       </Card>
 

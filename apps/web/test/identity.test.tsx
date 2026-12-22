@@ -442,3 +442,35 @@ describe('team page', () => {
     expect(await accessibilityViolations(container)).toEqual([]);
   });
 });
+
+describe('phone numbers waiting for approval', () => {
+  it('lets a platform administrator approve one after confirming', async () => {
+    const me = meAs('owner');
+    me.user.isPlatformAdmin = true;
+    const id = '01930000-0000-7000-8000-0000000000aa';
+    const api = mockApi({
+      '/api/v1/auth/me': { body: me },
+      '/api/v1/platform/phone-numbers': {
+        body: {
+          items: [
+            {
+              id,
+              tenantId: TENANT,
+              tenantName: 'Acme Plumbing',
+              number: '+14155550100',
+              forwardTo: null,
+              createdAt: '2026-12-01T10:00:00.000Z',
+            },
+          ],
+        },
+      },
+      [`POST /api/v1/platform/phone-numbers/${id}/approve`]: { body: { ok: true } },
+    });
+    renderApp('/platform/numbers');
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve +14155550100' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path.endsWith(`${id}/approve`))).toBe(true),
+    );
+  });
+});

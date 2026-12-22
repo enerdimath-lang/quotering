@@ -32,6 +32,8 @@ export const MESSAGE_PURPOSES = [
   'evidence_request',
   'review_request',
   'payment_request',
+  // Fixed advice to someone who reported danger. Never held back by a plan's allowance.
+  'safety',
 ] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 
@@ -70,6 +72,9 @@ export const BLOCK_REASONS = [
   'not_a_mobile_number',
   'plan_limit',
   'contact_deleted',
+  'tenant_suspended',
+  'number_not_approved',
+  'superseded',
 ] as const;
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
@@ -84,6 +89,9 @@ export const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
   not_a_mobile_number: 'The caller did not share a number that can receive messages',
   plan_limit: 'The business has sent all the messages its plan allows this month',
   contact_deleted: "The customer's personal data was removed before it was sent",
+  tenant_suspended: 'The business account is suspended',
+  number_not_approved: 'The business number has not been approved yet',
+  superseded: 'Someone had already written to the customer',
 };
 
 export const CALL_STATUSES = ['ringing', 'answered', 'missed', 'failed'] as const;
@@ -170,6 +178,40 @@ export function inQuietHours(minutes: number, window: { start: string; end: stri
   return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
 }
 
+/** Minutes from `minutes` (since local midnight) until the quiet window ends. 0 outside it. */
+export function minutesUntilQuietEnds(
+  minutes: number,
+  window: { start: string; end: string },
+): number {
+  const end = parseTimeOfDay(window.end);
+  if (end === null || !inQuietHours(minutes, window)) return 0;
+  return (((end - minutes) % 1440) + 1440) % 1440;
+}
+
+// ---- Where calls may be forwarded ----
+
+/** Area codes in the +1 plan that are outside the US and Canada, or charge a premium. */
+const NANP_COSTLY =
+  /^\+1(?:242|246|264|268|284|345|441|473|649|658|664|721|758|767|784|809|829|849|868|869|876|900)/;
+const TWO_DIGIT_CODES = /^(?:20|27|3[0-469]|4[013-9]|5[1-8]|6[0-6]|7|8[1246]|9[0-58])/;
+
+/** The country calling code of an E.164 number, without the plus sign. */
+export function callingCode(number: string): string {
+  const digits = number.slice(1);
+  if (digits.startsWith('1') || digits.startsWith('7')) return digits.slice(0, 1);
+  return TWO_DIGIT_CODES.test(digits) ? digits.slice(0, 2) : digits.slice(0, 3);
+}
+
+/**
+ * Whether calls to a business number may ring this phone. Forwarded calls are paid for by the
+ * platform, so a phone in another country, or one that charges a premium, is refused.
+ */
+export function mayForwardTo(number: string, forwardTo: string): boolean {
+  if (callingCode(number) !== callingCode(forwardTo)) return false;
+  // UK premium (09), service (087) and personal (070) numbers.
+  return !NANP_COSTLY.test(forwardTo) && !/^\+44(?:9|87|70)/.test(forwardTo);
+}
+
 // ---- Recovery settings ----
 
 export const MAX_SMS_LENGTH = 320;
@@ -196,7 +238,12 @@ export const recoverySettingsSchema = z.object({
   afterHoursTemplate: templateSchema.default(DEFAULT_AFTER_HOURS_TEMPLATE),
   /** Seconds the business phone rings before the call counts as missed. */
   ringSeconds: z.number().int().min(10).max(45).default(20),
-  /** Hold replies back during the country's quiet hours. */
+  /**
+   * Ask whoever picks up to press 1 before the caller is connected. A voicemail cannot, so a call
+   * it answers counts as missed.
+   */
+  screenCalls: z.boolean().default(true),
+  /** Hold replies back during the country's quiet hours, and send them when those end. */
   respectQuietHours: z.boolean().default(true),
   /** In test mode, replies go only to these numbers. */
   testRecipients: z.array(phoneSchema).max(5).default([]),
@@ -209,6 +256,7 @@ export const recoverySettingsResponseSchema = z.object({
   missedCallTemplate: z.string(),
   afterHoursTemplate: z.string(),
   ringSeconds: z.number().int(),
+  screenCalls: z.boolean(),
   respectQuietHours: z.boolean(),
   testRecipients: z.array(z.string()),
   /** What the country profile adds: shown so the business knows which rules apply. */
@@ -247,6 +295,8 @@ export const phoneNumberSchema = z.object({
   smsEnabled: z.boolean(),
   voiceEnabled: z.boolean(),
   whatsappEnabled: z.boolean(),
+  /** False until the platform has confirmed the number belongs to this business. */
+  approved: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type PhoneNumber = z.infer<typeof phoneNumberSchema>;
@@ -254,6 +304,20 @@ export const phoneNumberListSchema = z.object({
   items: z.array(phoneNumberSchema),
   /** Where the telephone provider must send its events for these numbers. */
   webhooks: z.object({ voice: z.string(), sms: z.string(), status: z.string() }).nullable(),
+});
+
+/** A number as the platform console shows it. */
+export const platformPhoneNumberSchema = z.object({
+  id: idSchema,
+  tenantId: idSchema,
+  tenantName: z.string(),
+  number: z.string(),
+  forwardTo: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type PlatformPhoneNumber = z.infer<typeof platformPhoneNumberSchema>;
+export const platformPhoneNumberListSchema = z.object({
+  items: z.array(platformPhoneNumberSchema),
 });
 
 // ---- Calls and messages ----
