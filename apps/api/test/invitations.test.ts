@@ -37,6 +37,25 @@ async function invite(email: string, role = 'dispatcher', by: Actor = owner) {
   };
 }
 
+describe('an unconfirmed email address', () => {
+  it('stops invitations and going live until the emailed link is opened', async () => {
+    t.emailsUnconfirmed = true;
+    try {
+      const b = await signUp(t);
+      const refused = await invite(uniqueEmail('invitee'), 'dispatcher', b);
+      expect(refused.response.statusCode).toBe(422);
+      expect(refused.response.json().error.message).toContain('Confirm your email address');
+      const verified = await call(t, 'POST', '/api/v1/auth/email/verify', {
+        body: { token: tokenFromMail(t.mailer.last(b.email)) },
+      });
+      expect(verified.statusCode, verified.body).toBe(200);
+      expect((await invite(uniqueEmail('invitee'), 'dispatcher', b)).response.statusCode).toBe(201);
+    } finally {
+      t.emailsUnconfirmed = false;
+    }
+  });
+});
+
 describe('inviting', () => {
   it('emails a link and never returns or stores the token itself', async () => {
     const email = uniqueEmail('invitee');

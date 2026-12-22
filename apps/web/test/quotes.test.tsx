@@ -351,7 +351,7 @@ describe('pricing rules', () => {
     ).toBeInTheDocument();
     first.unmount();
 
-    const api = mockApi(routes('dispatcher'));
+    const api = mockApi(routes('analyst'));
     renderApp(`/t/${TENANT}/pricing-rules`);
     expect(await screen.findByText(/do not have access/i)).toBeInTheDocument();
     expect(api.calls.some((call) => call.path === `${BASE}/pricing-rules`)).toBe(false);

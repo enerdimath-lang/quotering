@@ -27,7 +27,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
 Set `NODE_ENV=production` on both the API and the worker: without it none of the production checks run. The worker sends
-email to the team and needs the same `SMTP_URL` and `MAIL_FROM` as the API.
+all email, including sign-up and password-reset links, and needs `SMTP_URL` and `MAIL_FROM`; the API checks that
+`SMTP_URL` is set but sends nothing itself.
 
 `TRUST_PROXY_HOPS` is the number of proxies between the internet and the API, usually 1 behind one load balancer, and 0
 when clients connect directly. Too low, and everyone shares the load balancer's address and so one sign-in limit: a few
@@ -89,10 +90,13 @@ until they age out; say so in the privacy notice.
   `METRICS_TOKEN` the address does not exist. It holds request counts and timings by route pattern and status class,
   jobs by queue and state, and process uptime; no tenant, user or customer data. Counters are per process.
 - Platform console → **Background jobs**: every queue with waiting, running, retrying, failed and dead jobs. A dead
-  job ran out of attempts.
+  job ran out of attempts: fix the cause, then **Try again** puts up to 100 at a time back in the queue. The page warns
+  when no worker has answered for five minutes.
+- `quotering_worker_last_seen_timestamp_seconds` in `/metrics`: when a worker last answered (every minute), 0 for never.
 - Logs are JSON on standard output (Pino), one line per request and per job, with phone numbers, email addresses,
   tokens, message text and query strings redacted. Ship them to the host's log store.
-- Alert on: `/readyz` failing; HTTP 5xx above 1% for 5 minutes; p95 latency above 1 second for 10 minutes; any dead
+- Alert on: `/readyz` failing; no worker for 5 minutes
+  (`time() - quotering_worker_last_seen_timestamp_seconds > 300`), because nothing else reports it; HTTP 5xx above 1% for 5 minutes; p95 latency above 1 second for 10 minutes; any dead
   job; `messaging.send` waiting above 100 for 10 minutes; `events.dispatch` not completing for 10 minutes.
 
 There is no distributed tracing yet. Every request carries an id (`requestId` in errors and logs) to follow it through
@@ -112,6 +116,15 @@ the logs.
 | A business asks to delete a customer's data | -                                                                          | They do it themselves: lead → Customer → **Remove personal data** (owners and office managers). It is recorded in their activity log.                                                                                                                                  |
 | A business must be stopped                  | -                                                                          | Platform console → Businesses → Suspend. Their members can no longer use it; API keys, texts, the assistant and call forwarding stop.                                                                                                                                  |
 | A plan must change                          | -                                                                          | `PUT /api/v1/platform/tenants/:id/plan` as a platform administrator (no screen yet). Recorded in the business's activity log.                                                                                                                                          |
+
+### Someone lost their authenticator app and recovery codes
+
+1. Make sure it is really them, by a way you already know, such as calling the business's number. Whoever asks may be the
+   attacker.
+2. Platform console → Users → **Reset two-step sign-in**. They are signed out everywhere, told by email, and sign in with
+   their password. Ask them to set the app up again.
+3. For a platform administrator this works only on the server:
+   `npm run platform:admin -- reset-two-step someone@example.com`. It is recorded in the audit log, and sends no email.
 
 ### Phone numbers waiting for approval
 

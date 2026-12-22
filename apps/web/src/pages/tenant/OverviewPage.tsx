@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { apiRequest } from '../../lib/api';
 import { can, useTenant } from '../../lib/session';
+import { PublicLinksCard, TodayCards } from './TodayCards';
 
 export function OverviewPage() {
   const { me, membership } = useTenant();
@@ -29,6 +30,9 @@ export function OverviewPage() {
           )}
         </Alert>
       ) : null}
+
+      <TodayCards />
+      <PublicLinksCard />
 
       <Card title="Your access">
         <dl className="qr-details">

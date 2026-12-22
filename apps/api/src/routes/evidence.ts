@@ -95,7 +95,7 @@ export const evidenceRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/leads/:leadId/evidence',
     {
-      config: { access: access.tenant('leads:write') },
+      config: { access: access.tenant('evidence:add') },
       bodyLimit: MAX_VIDEO_BYTES,
       schema: {
         params: leadParams,
@@ -103,11 +103,13 @@ export const evidenceRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
+      const actor = requireActor(request);
       const result = await uploadEvidence(
         deps,
-        requireActor(request),
+        actor,
         request.params.leadId,
         fileOf(request),
+        roleHasPermission(actor.role, 'leads:read'),
       );
       // The same file again is answered with the one already held.
       return reply.status(result.created ? 201 : 200).send(result.item);

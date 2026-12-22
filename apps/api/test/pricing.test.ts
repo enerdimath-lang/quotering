@@ -190,9 +190,14 @@ describe('pricing rules', () => {
     const technician = await addMember(t, b, 'technician');
 
     expect((await saveRules(b, { taxRateBps: 700 }, admin)).statusCode).toBe(200);
-    for (const member of [dispatcher, technician]) {
-      expect((await get(b, '/pricing-rules', member)).statusCode).toBe(403);
-      expect((await get(b, '/pricing-rules/versions', member)).statusCode).toBe(403);
+    // A dispatcher writes quotes, so they may see prices. Only managers change them.
+    for (const [member, reading] of [
+      [dispatcher, 200],
+      [technician, 403],
+    ] as const) {
+      expect((await get(b, '/price-items', member)).statusCode).toBe(reading);
+      expect((await get(b, '/pricing-rules', member)).statusCode).toBe(reading);
+      expect((await get(b, '/pricing-rules/versions', member)).statusCode).toBe(reading);
       expect((await send('PUT', b, '/pricing-rules', {}, member)).statusCode).toBe(403);
     }
     expect((await get(b, '/pricing-rules', other)).statusCode).toBe(404);
@@ -396,6 +401,51 @@ describe('quotes', () => {
       expect((await draft(b, { leadId, lines })).statusCode, JSON.stringify(lines)).toBe(400);
     }
     expect((await get(b, '/quotes')).json<{ items: Quote[] }>().items).toHaveLength(0);
+  });
+
+  it('are found by customer or number, and listed in pages', async () => {
+    const b = await business();
+    const casey = await lead(b, { name: 'Casey 100% Customer' });
+    const robin = await lead(b, { name: 'Robin Other' });
+    for (let index = 0; index < 51; index += 1) await draft(b, { leadId: casey.id });
+    await draft(b, { leadId: robin.id });
+    const list = async (query: string) =>
+      (await get(b, `/quotes${query}`)).json<{
+        items: Array<{ id: string; number: number; contactName: string }>;
+        nextCursor: string | null;
+      }>();
+    const first = await list('');
+    expect(first.items).toHaveLength(50);
+    const second = await list(`?cursor=${encodeURIComponent(first.nextCursor ?? '')}`);
+    expect(second.nextCursor).toBeNull();
+    // All were changed at the same moment, and still none is missed or repeated.
+    expect(new Set([...first.items, ...second.items].map((item) => item.id)).size).toBe(52);
+    expect((await list('?q=robin')).items.map((item) => item.contactName)).toEqual(['Robin Other']);
+    expect((await list('?q=7')).items.map((item) => item.number)).toEqual([7]);
+    // The sign is searched for as it is, not as "anything".
+    expect((await list(`?q=${encodeURIComponent('r%o')}`)).items).toEqual([]);
+    expect((await get(b, '/quotes?cursor=nonsense')).statusCode).toBe(400);
+  });
+
+  it('keeps its currency when the business changes to another one', async () => {
+    const b = await business();
+    const before = (await draft(b)).json<QuoteDetail>().quote;
+    expect(before.currency).toBe('USD');
+    const setCurrency = (currency: string) =>
+      withAdmin((admin) =>
+        admin.query('update business_profiles set currency = $2 where tenant_id = $1', [
+          b.tenantId,
+          currency,
+        ]),
+      );
+    await setCurrency('CAD');
+    expect((await quoteOf(b, before.id)).currency).toBe('USD');
+    const sent = (await send('POST', b, `/quotes/${before.id}/send`, {})).json<SendQuoteResponse>();
+    const page = await call(t, 'GET', `/api/v1/public/b/${b.slug}/quote`, {
+      headers: { 'x-link-token': tokenOf(sent.link) },
+    });
+    expect(page.json()).toMatchObject({ currency: 'USD' });
+    expect((await draft(b)).json<QuoteDetail>().quote.currency).toBe('CAD');
   });
 
   it('keeps every version when a quote is changed', async () => {

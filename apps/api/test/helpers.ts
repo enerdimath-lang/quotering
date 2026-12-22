@@ -2,6 +2,8 @@ import type { InjectOptions } from 'fastify';
 import {
   createLogger,
   JobQueue,
+  accountEmailJob,
+  sendAccountEmail,
   loadConfig,
   MemoryMailer,
   aiTurnJob,
@@ -83,7 +85,10 @@ export interface TestApp {
   staffJobs: Array<{ name: string; data: unknown; startAfter?: Date | undefined }>;
   /** Runs the waiting staff notifications whose time has come. */
   runStaffJobs: () => Promise<string[]>;
+  /** Sends the account emails that wait, as the worker would. `call` does this after each request. */
+  runMailJobs: () => Promise<void>;
   numbersWait: boolean;
+  emailsUnconfirmed: boolean;
   close: () => Promise<void>;
 }
 
@@ -95,6 +100,8 @@ export interface TestAppOptions {
   now?: () => Date;
   /** Leave added phone numbers waiting for the platform. By default `call` approves them. */
   numbersWait?: boolean;
+  /** Hold people to confirming their address. By default `call` confirms it when that is needed. */
+  emailsUnconfirmed?: boolean;
   /** Register extra routes before the app is ready. */
   configure?: (app: App) => void | Promise<void>;
 }
@@ -124,9 +131,15 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const sender = new MockSender('twilio');
   const pendingJobs: TestApp['pendingJobs'] = [];
   const staffJobs: TestApp['staffJobs'] = [];
+  const mailJobs: unknown[] = [];
   // Enqueues for real, in the caller's transaction, and remembers the job so a test can run it.
   const enqueuer: Pick<JobQueue, 'enqueue'> = {
     enqueue: async (job, data, enqueueOptions) => {
+      // Not put in the shared queue: a worker test running beside this one would make a new link.
+      if (job.name === accountEmailJob.name) {
+        mailJobs.push(data);
+        return 'test-mail';
+      }
       const id = await jobs.enqueue(job, data, enqueueOptions);
       const startAfter = enqueueOptions?.startAfter;
       (job.name.startsWith('staff.') ? staffJobs : pendingJobs).push({
@@ -266,6 +279,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       }
     }
   };
+  const runMailJobs = async () => {
+    for (const data of mailJobs.splice(0)) {
+      await sendAccountEmail(alerts, accountEmailJob.schema.parse(data));
+    }
+  };
   const app = await buildApp({
     sender,
     crm,
@@ -281,7 +299,6 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     pool,
     db: createDatabase(pool),
     jobs,
-    mailer,
     ...(options.now ? { now: options.now } : {}),
   });
   await options.configure?.(app);
@@ -303,7 +320,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     runJobs,
     staffJobs,
     runStaffJobs,
+    runMailJobs,
     numbersWait: options.numbersWait ?? false,
+    emailsUnconfirmed: options.emailsUnconfirmed ?? false,
     close: async () => {
       await app.close();
       await jobs.stop();
@@ -360,7 +379,19 @@ export async function call(
     },
     ...(options.body !== undefined ? { payload: options.body as object } : {}),
   };
+  // Stands in for opening the emailed link, which most tests are not about.
+  const tenant = /\/t\/([\w-]+)\/(invitations|mode)$/.exec(url)?.[1];
+  if (method === 'POST' && tenant && !t.emailsUnconfirmed) {
+    await withAdmin((admin) =>
+      admin.query(
+        `update users set email_verified_at = now() where email_verified_at is null
+           and id in (select user_id from memberships where tenant_id::text = $1)`,
+        [tenant],
+      ),
+    );
+  }
   const response = await t.app.inject(request);
+  await t.runMailJobs();
   // Stands in for the platform confirming the number, which most tests are not about.
   if (
     method === 'POST' &&

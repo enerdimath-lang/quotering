@@ -194,6 +194,24 @@ async function spendCode(
   return used.length > 0 ? 'recovery' : null;
 }
 
+/** Forgets the app, its recovery codes and any sign-in waiting for a code. */
+export async function clearMfa(tx: Tx, userId: string, now: Date): Promise<void> {
+  await tx
+    .update(users)
+    .set({
+      totpSecret: null,
+      totpPendingSecret: null,
+      totpEnabledAt: null,
+      totpLastStep: null,
+      mfaFailures: 0,
+      mfaLockedUntil: null,
+      updatedAt: now,
+    })
+    .where(eq(users.id, userId));
+  await tx.delete(mfaRecoveryCodes).where(eq(mfaRecoveryCodes.userId, userId));
+  await tx.delete(mfaChallenges).where(eq(mfaChallenges.userId, userId));
+}
+
 /** Turns two-step sign-in off. Needs the password and a current code. */
 export async function disableMfa(
   deps: MfaDeps,
@@ -207,17 +225,7 @@ export async function disableMfa(
     const passwordOk = await verifyPassword(row.passwordHash, input.password);
     const codeOk = passwordOk ? await spendCode(deps, tx, row, input.code, now) : null;
     if (!passwordOk || !codeOk) throw badRequest('The password or the code is not right');
-    await tx
-      .update(users)
-      .set({
-        totpSecret: null,
-        totpPendingSecret: null,
-        totpEnabledAt: null,
-        totpLastStep: null,
-        updatedAt: now,
-      })
-      .where(eq(users.id, user.id));
-    await tx.delete(mfaRecoveryCodes).where(eq(mfaRecoveryCodes.userId, user.id));
+    await clearMfa(tx, user.id, now);
     await recordAudit(tx, { actorUserId: user.id, action: 'auth.mfa_disabled' });
   });
 }

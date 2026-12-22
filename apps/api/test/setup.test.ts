@@ -993,12 +993,13 @@ describe('permissions on setup', () => {
     expect(overview.body).not.toMatch(/amountCents|8900/);
   });
 
-  it('a dispatcher can read setup but not prices, and cannot change anything', async () => {
+  it('a dispatcher can read setup and prices, and cannot change anything', async () => {
     const dispatcher = people.dispatcher;
     for (const path of READS) {
       expect((await get(owner, path, dispatcher)).statusCode, path).toBe(200);
     }
-    expect((await get(owner, '/price-items', dispatcher)).statusCode).toBe(403);
+    expect((await get(owner, '/price-items', dispatcher)).statusCode).toBe(200);
+    expect((await send('POST', owner, '/price-items', {}, dispatcher)).statusCode).toBe(403);
     expect((await send('PUT', owner, '/hours', { intervals: [] }, dispatcher)).statusCode).toBe(
       403,
     );

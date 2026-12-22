@@ -713,6 +713,21 @@ describe('an external calendar', () => {
     expect(t.calendar.events.size).toBe(0);
   });
 
+  it('copies visits booked before the calendar was connected', async () => {
+    const b = await business();
+    const appointment = (await book(b)).json<Appointment>();
+    const cancelled = (await book(b, { startsAt: '2027-03-15T18:00:00.000Z' })).json<Appointment>();
+    await send('POST', b, `/appointments/${cancelled.id}/cancel`, { reason: 'Customer asked' });
+    await t.runJobs();
+    expect(t.calendar.events.size).toBe(0);
+    expect(await syncStatusOf(b, appointment.id)).toBe('not_needed');
+
+    await connect(b);
+    expect(await t.runJobs()).toEqual(['synced']);
+    expect(t.calendar.events.size).toBe(1);
+    expect(await syncStatusOf(b, appointment.id)).toBe('synced');
+  });
+
   it('keeps the appointment when the calendar fails, and tries again', async () => {
     const b = await business();
     await connect(b);

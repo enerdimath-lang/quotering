@@ -1,7 +1,14 @@
 import { signStripeEvent, twilioSignature } from '@quotering/core';
 import { newId } from '@quotering/db';
 import { withAdmin } from '@quotering/db/testing';
-import type { Duplicate, Payment, PhoneNumber, QuoteDetail } from '@quotering/shared';
+import type {
+  ConversationDetail,
+  Duplicate,
+  LeadRelated,
+  Payment,
+  PhoneNumber,
+  QuoteDetail,
+} from '@quotering/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   addMember,
@@ -399,5 +406,65 @@ describe('large uploads', () => {
       headers: { ...headers, 'x-link-token': 'x'.repeat(43) },
     });
     expect(made.statusCode).toBe(404);
+  });
+});
+
+describe('working from the lead page', () => {
+  it('lists the customer’s quotes, visits and conversations', async () => {
+    const b = await business();
+    const customer = await lead(b);
+    const made = await send('POST', b, '/quotes', {
+      leadId: customer.id,
+      lines: [{ description: 'Work', quantity: 1, unitAmountCents: 9000 }],
+      idempotencyKey: newKey(),
+    });
+    const { quote } = made.json<QuoteDetail>();
+    await send('POST', b, `/quotes/${quote.id}/send`, {});
+    const related = (await send('GET', b, `/leads/${customer.id}/related`)).json<LeadRelated>();
+    expect(related.quotes).toEqual([
+      { id: quote.id, number: 1, status: 'sent', totalCents: 9000, currency: 'USD' },
+    ]);
+    expect(related.visits).toEqual([]);
+    expect(related.conversations).toMatchObject([{ channel: 'sms', status: 'open' }]);
+
+    const other = await business();
+    expect((await send('GET', other, `/leads/${customer.id}/related`)).statusCode).toBe(404);
+    const technician = await addMember(t, b, 'technician');
+    expect(
+      (
+        await call(t, 'GET', `/api/v1/t/${b.tenantId}/leads/${customer.id}/related`, {
+          cookie: technician.cookie,
+        })
+      ).statusCode,
+    ).toBe(403);
+  });
+
+  it('texts a customer who agreed, and refuses one who did not or who said no', async () => {
+    const b = await business();
+    const write = (leadId: string) =>
+      send('POST', b, `/leads/${leadId}/messages`, { body: 'We can come on Tuesday.' });
+
+    const agreed = await lead(b);
+    const sent = await write(agreed.id);
+    expect(sent.statusCode).toBe(200);
+    expect(sent.json<ConversationDetail>()).toMatchObject({
+      conversation: { leadId: agreed.id, aiMode: 'human' },
+      messages: [{ body: 'We can come on Tuesday.', author: 'staff', status: 'queued' }],
+    });
+    // A second text joins the same conversation, also after it was closed.
+    const { id } = sent.json<ConversationDetail>().conversation;
+    await send('PUT', b, `/conversations/${id}/status`, { status: 'closed' });
+    const again = (await write(agreed.id)).json<ConversationDetail>();
+    expect(again.conversation).toMatchObject({ id, status: 'open' });
+    expect(again.messages).toHaveLength(2);
+
+    const silent = await lead(b, { consent: false });
+    expect((await write(silent.id)).statusCode).toBe(422);
+    await send('POST', b, `/leads/${silent.id}/consent`, { granted: true, method: 'phone' });
+    expect((await write(silent.id)).statusCode).toBe(200);
+    fixedNow = new Date(START.getTime() + 60_000);
+    await send('POST', b, `/leads/${silent.id}/consent`, { granted: false, method: 'phone' });
+    expect((await write(silent.id)).statusCode).toBe(422);
+    expect(await messagesOf(b.tenantId)).toHaveLength(3);
   });
 });

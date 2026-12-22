@@ -124,6 +124,18 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
   );
 
   app.post(
+    '/users/:userId/reset-two-step',
+    {
+      config,
+      schema: { params: z.object({ userId: idSchema }), response: { 200: okResponseSchema } },
+    },
+    async (request) => {
+      await platform.resetTwoStep(identity, requireSession(request).user, request.params.userId);
+      return OK;
+    },
+  );
+
+  app.post(
     '/users/:userId/enable',
     {
       config,

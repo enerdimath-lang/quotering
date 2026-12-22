@@ -14,7 +14,7 @@ export const ROLE_DESCRIPTIONS: Record<TenantRole, string> = {
   owner: 'Full access, including billing and removing other owners.',
   admin: 'Manages leads, conversations, bookings, settings and the team.',
   dispatcher: 'Handles leads, conversations, the calendar and job handoffs.',
-  technician: 'Sees assigned jobs and pre-visit briefs.',
+  technician: 'Sees assigned jobs and pre-visit briefs, and adds photos and notes to them.',
   analyst: 'Views reports. Cannot change anything.',
 };
 
@@ -53,6 +53,7 @@ export const PERMISSIONS = [
   'quotes:write',
   'quotes:approve',
   'evidence:read',
+  'evidence:add',
   'evidence:review',
   'reports:read',
   'reports:export',
@@ -71,6 +72,8 @@ export const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
     'tenant:read',
     'members:read',
     'settings:read',
+    // They write quotes, so they need the prices. Changing prices stays with managers.
+    'pricing:read',
     'leads:read',
     'leads:write',
     'leads:assign',
@@ -85,9 +88,15 @@ export const ROLE_PERMISSIONS: Record<TenantRole, ReadonlySet<Permission>> = {
     'quotes:read',
     'quotes:write',
     'evidence:read',
+    'evidence:add',
   ]),
   // Technicians see what they are assigned. They do not see pricing settings, the lead list or reports.
-  technician: new Set<Permission>(['tenant:read', 'appointments:read_assigned', 'evidence:read']),
+  technician: new Set<Permission>([
+    'tenant:read',
+    'appointments:read_assigned',
+    'evidence:read',
+    'evidence:add',
+  ]),
   analyst: new Set<Permission>(['tenant:read', 'reports:read']),
 };
 

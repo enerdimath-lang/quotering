@@ -898,3 +898,22 @@ One entry per phase, newest last. Commands listed under "Checks" were actually r
   a real phone; what Twilio reports after a declined screening is not documented.
 - **Known limitations:** platform administrators are not notified of waiting numbers. Numbers that already forwarded abroad
   keep doing so until changed. Estimates of merged customers stay on the old record and are found through their lead.
+
+## Improvements to screens, behaviour and operations (2026-12-22)
+
+- **Outcome:** the "Improve next" list from the second review.
+- **Screens:** a lead shows its quotes, visits and conversations and has a "Send a text" button; owners see their public
+  links; prices, services and locations can be changed; the overview shows what waits and today's visits; unread badge,
+  phone menu, tap-to-call and map links; lists refresh themselves; a broken page offers to reload; quotes have search and
+  paging; dispatchers see prices; four assistant settings without effect are hidden.
+- **Technicians** add photos and notes, only for their own visits. They do not see the office's notes about the lead.
+- **Behaviour:** a campaign that the plan or test mode would stop stays a draft; review requests wait for the morning; a
+  quote keeps the currency it was made in; connecting Google Calendar copies visits already booked.
+- **Operations:** account email is sent by the worker with retries, and its links are made when it is sent, so the queue
+  holds none; a stopped worker shows in the console and in `/metrics`; dead jobs can be put back; people confirm their
+  email address before inviting anyone or going live; two-step sign-in can be reset for someone who lost their codes.
+- **Permissions:** new `evidence:add` (owner, office manager, dispatcher, technician); dispatchers gain `pricing:read`.
+- **Database:** migration `0013_quote_currency` adds `quotes.currency` and fills it in. Applied to `quotering_test` only.
+  `npm run db:migrate` also creates the new `account.email` queue, without which nobody can register.
+- **Known limitations:** nobody is emailed when the worker stops, because the worker sends the email: a monitor must watch
+  the metric. Email from the platform still needs a real mail server to be tested against.

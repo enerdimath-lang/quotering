@@ -53,8 +53,8 @@ describe('permission matrix', () => {
     }
   });
 
-  it('does not let a dispatcher see or change pricing settings', () => {
-    expect(roleHasPermission('dispatcher', 'pricing:read')).toBe(false);
+  it('lets a dispatcher see prices but not change them', () => {
+    expect(roleHasPermission('dispatcher', 'pricing:read')).toBe(true);
     expect(roleHasPermission('dispatcher', 'pricing:write')).toBe(false);
   });
 });

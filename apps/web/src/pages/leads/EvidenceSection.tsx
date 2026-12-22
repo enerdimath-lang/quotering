@@ -213,7 +213,8 @@ export function EvidenceSection({ leadId }: { leadId: string }) {
   const { membership, base, key } = useTenantApi();
   const queryClient = useQueryClient();
   const allowed = can(membership, 'evidence:read');
-  const canAdd = can(membership, 'leads:write');
+  const canAdd = can(membership, 'evidence:add');
+  const canAsk = can(membership, 'leads:write');
   const canReview = can(membership, 'evidence:review');
   const input = useRef<HTMLInputElement>(null);
   const queryKey = key('leads', leadId, 'evidence');
@@ -259,7 +260,11 @@ export function EvidenceSection({ leadId }: { leadId: string }) {
             action={<Button onClick={() => void list.refetch()}>Try again</Button>}
           />
         ) : list.data.items.length === 0 ? (
-          <p className="qr-muted">Nothing yet. Add a photo, or ask the customer to send some.</p>
+          <p className="qr-muted">
+            {canAsk
+              ? 'Nothing yet. Add a photo, or ask the customer to send some.'
+              : 'Nothing yet.'}
+          </p>
         ) : (
           <ul className="qr-stack" style={{ listStyle: 'none', padding: 0 }}>
             {list.data.items.map((item) => (
@@ -304,38 +309,39 @@ export function EvidenceSection({ leadId }: { leadId: string }) {
                 {upload.isPending ? ' Uploading…' : ''}
               </p>
             </div>
-
-            <form className="qr-form" onSubmit={askSubmit} noValidate>
-              {ask.isError ? <Alert tone="danger">{errorMessage(ask.error)}</Alert> : null}
-              {ask.isSuccess ? (
-                <Alert tone="success" title="The upload link is ready">
-                  <p>
-                    {ask.data.delivery === 'queued'
-                      ? 'A text with the link is on its way to the customer.'
-                      : ask.data.delivery === 'blocked'
-                        ? `No text was sent: ${notSentReason(ask.data.blockedReason)}. Pass the link on yourself.`
-                        : 'No text was sent: there is no number to text from or to. Pass the link on yourself.'}
-                  </p>
-                  <p>
-                    The link, shown only now: <code>{ask.data.link}</code>
-                  </p>
-                  <p>It works until {formatDateTime(ask.data.expiresAt)}.</p>
-                </Alert>
-              ) : null}
-              <TextField
-                label="Ask the customer for photos"
-                name="note"
-                maxLength={300}
-                placeholder="For example: the label on the side of the unit"
-                hint="Optional: what to photograph. The customer gets a link to send photos through."
-              />
-              <div>
-                <Button type="submit" loading={ask.isPending}>
-                  Make an upload link
-                </Button>
-              </div>
-            </form>
           </>
+        ) : null}
+        {canAsk ? (
+          <form className="qr-form" onSubmit={askSubmit} noValidate>
+            {ask.isError ? <Alert tone="danger">{errorMessage(ask.error)}</Alert> : null}
+            {ask.isSuccess ? (
+              <Alert tone="success" title="The upload link is ready">
+                <p>
+                  {ask.data.delivery === 'queued'
+                    ? 'A text with the link is on its way to the customer.'
+                    : ask.data.delivery === 'blocked'
+                      ? `No text was sent: ${notSentReason(ask.data.blockedReason)}. Pass the link on yourself.`
+                      : 'No text was sent: there is no number to text from or to. Pass the link on yourself.'}
+                </p>
+                <p>
+                  The link, shown only now: <code>{ask.data.link}</code>
+                </p>
+                <p>It works until {formatDateTime(ask.data.expiresAt)}.</p>
+              </Alert>
+            ) : null}
+            <TextField
+              label="Ask the customer for photos"
+              name="note"
+              maxLength={300}
+              placeholder="For example: the label on the side of the unit"
+              hint="Optional: what to photograph. The customer gets a link to send photos through."
+            />
+            <div>
+              <Button type="submit" loading={ask.isPending}>
+                Make an upload link
+              </Button>
+            </div>
+          </form>
         ) : null}
       </div>
     </Card>

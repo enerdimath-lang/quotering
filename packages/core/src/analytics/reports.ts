@@ -386,8 +386,8 @@ const DATASETS: Record<
       'Reason for declining',
     ],
     query: (tenantId, range) => sql`
-      select q.number, c.name as customer, q.status, v.total_cents, p.currency, q.sent_at,
-             q.valid_until, q.decided_at, q.decline_reason
+      select q.number, c.name as customer, q.status, v.total_cents,
+             coalesce(q.currency, p.currency) as currency, q.sent_at, q.valid_until, q.decided_at, q.decline_reason
         from quotes q
         join quote_versions v
           on v.tenant_id = q.tenant_id and v.quote_id = q.id and v.version = q.current_version

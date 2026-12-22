@@ -36,12 +36,14 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
+import { PhoneLink } from '../../lib/contact';
 import { formatDateTime } from '../../lib/format';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 import { DeleteCustomerData } from './DeleteCustomerData';
 import { EvidenceSection } from './EvidenceSection';
 import { StatusBadge } from './LeadsPage';
+import { RelatedCard } from './RelatedCard';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -291,7 +293,14 @@ export function LeadDetailPage() {
       <Card title="Customer">
         <dl className="qr-details">
           <dt>Phone</dt>
-          <dd>{contact.phones.length > 0 ? contact.phones.join(', ') : 'Not given'}</dd>
+          <dd>
+            {contact.phones.length === 0 ? 'Not given' : null}
+            {contact.phones.map((phone) => (
+              <div key={phone}>
+                <PhoneLink phone={phone} />
+              </div>
+            ))}
+          </dd>
           <dt>Email</dt>
           <dd>{contact.emails.length > 0 ? contact.emails.join(', ') : 'Not given'}</dd>
           <dt>Agreed to be contacted</dt>
@@ -349,6 +358,8 @@ export function LeadDetailPage() {
         ) : null}
         {can(membership, 'contacts:delete') ? <DeleteCustomerData contactId={contact.id} /> : null}
       </Card>
+
+      <RelatedCard leadId={lead.id} hasPhone={contact.phones.length > 0} />
 
       {can(membership, 'appointments:write') && lead.status !== 'lost' ? (
         <p>

@@ -209,14 +209,25 @@ export function TeamPage() {
                 defaultValue="dispatcher"
                 options={roleOptions(assignable)}
               />
-              <Button type="submit" variant="primary" loading={invite.isPending}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={invite.isPending}
+                disabled={!me.user.emailVerified}
+              >
                 Send invitation
               </Button>
             </form>
+            {!me.user.emailVerified ? (
+              <Alert tone="warning" title="Confirm your email address first">
+                Invitations can be sent once you open the link we emailed you. The overview page can
+                send it again.
+              </Alert>
+            ) : null}
             {invite.isError ? <Alert tone="danger">{errorMessage(invite.error)}</Alert> : null}
             {invite.isSuccess ? (
               <Alert tone="success">
-                Invitation sent to {invite.data.email}. It works for 7 days.
+                The invitation to {invite.data.email} is on its way. It works for 7 days.
               </Alert>
             ) : null}
 

@@ -236,7 +236,9 @@ export async function requestPayment(
       .select({ currency: businessProfiles.currency })
       .from(businessProfiles)
       .where(eq(businessProfiles.tenantId, actor.tenantId));
-    if (!profile?.currency) throw ruleViolation('Set the business currency first');
+    // The customer pays in the currency they were quoted in.
+    const currency = row.quote.currency ?? profile?.currency;
+    if (!currency) throw ruleViolation('Set the business currency first');
 
     const [open] = await tx
       .select()
@@ -283,7 +285,7 @@ export async function requestPayment(
         contactId: row.quote.contactId,
         provider: 'stripe',
         amountCents: row.totalCents,
-        currency: profile.currency,
+        currency,
         expiresAt: new Date(now.getTime() + CHECKOUT_HOURS * 3_600_000),
         createdByUserId: actor.userId,
         createdAt: now,

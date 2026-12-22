@@ -241,16 +241,17 @@ async function findLead(tx: Tx, tenantId: string, leadId: string) {
   return lead;
 }
 
-/** A member of staff adds a photo or video to a lead. */
+/** A member of staff adds a photo or video to a lead: a technician, only where they have a visit. */
 export async function uploadEvidence(
   deps: EvidenceDeps,
   actor: TenantActor,
   leadId: string,
   input: UploadInput,
+  seesAllLeads: boolean,
 ): Promise<{ item: EvidenceItem; created: boolean }> {
   const now = clock(deps);
   return withTenant(deps.db, actor.tenantId, async (tx) => {
-    const lead = await findLead(tx, actor.tenantId, leadId);
+    const lead = await assertMaySee(tx, actor, leadId, seesAllLeads);
     const stored = await store(
       deps,
       tx,
@@ -266,14 +267,9 @@ export async function uploadEvidence(
  * Whether this person may see a lead's files. Office roles may see every lead's. A technician may
  * see them only for a lead they have a visit for.
  */
-async function assertMaySee(
-  tx: Tx,
-  actor: TenantActor,
-  leadId: string,
-  seesAllLeads: boolean,
-): Promise<void> {
-  await findLead(tx, actor.tenantId, leadId);
-  if (seesAllLeads) return;
+async function assertMaySee(tx: Tx, actor: TenantActor, leadId: string, seesAllLeads: boolean) {
+  const lead = await findLead(tx, actor.tenantId, leadId);
+  if (seesAllLeads) return lead;
   const [visit] = await tx
     .select({ id: appointments.id })
     .from(appointments)
@@ -286,6 +282,7 @@ async function assertMaySee(
     )
     .limit(1);
   if (!visit) throw notFound('Lead');
+  return lead;
 }
 
 export async function listEvidence(

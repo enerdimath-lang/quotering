@@ -40,7 +40,7 @@ function CodeStep({ challenge, onRestart }: { challenge: string; onRestart: () =
         <h1 className="qr-auth__title">Enter your code</h1>
         <p className="qr-muted">
           Open your authenticator app and enter the 6-digit code for QuoteRing. Without the app, use
-          one of your recovery codes.
+          one of your recovery codes. If you have lost both, contact QuoteRing support.
         </p>
         {verify.isError ? <Alert tone="danger">{errorMessage(verify.error)}</Alert> : null}
         {expired ? (

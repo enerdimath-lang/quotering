@@ -411,7 +411,9 @@ describe('team page', () => {
     const email = await screen.findByLabelText('Email address');
     await userEvent.type(email, 'new@example.test');
     await userEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-    expect(await screen.findByText(/Invitation sent to new@example.test/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/The invitation to new@example.test is on its way/),
+    ).toBeInTheDocument();
     expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({
       email: 'new@example.test',
       role: 'dispatcher',

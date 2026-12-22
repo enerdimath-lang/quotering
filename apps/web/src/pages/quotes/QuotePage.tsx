@@ -30,7 +30,7 @@ import { can, hasFeature, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 import { PaymentsCard } from './PaymentsCard';
 import { LinesEditor, rowsFrom, toLines, type LineRow } from './QuoteLines';
-import { QUOTE_TONES } from './QuotesPage';
+import { QUOTE_TONES } from './tones';
 
 /** The lines and totals of one version, as the customer sees them. */
 export function VersionTable({

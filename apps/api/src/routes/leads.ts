@@ -5,15 +5,18 @@ import {
   dismissDuplicate,
   getLead,
   getLeadCounts,
+  getLeadRelated,
   listDuplicates,
   listLeads,
   mergeDuplicate,
   recordContactConsent,
+  textLead,
   updateLeadStatus,
 } from '@quotering/core';
 import {
   addNoteRequestSchema,
   assignLeadRequestSchema,
+  conversationDetailSchema,
   createLeadRequestSchema,
   duplicateListSchema,
   idSchema,
@@ -21,10 +24,12 @@ import {
   leadDetailSchema,
   leadListQuerySchema,
   leadPageSchema,
+  leadRelatedSchema,
   leadSchema,
   mergeRequestSchema,
   okResponseSchema,
   recordConsentRequestSchema,
+  sendMessageRequestSchema,
   timelineEventSchema,
   updateLeadRequestSchema,
 } from '@quotering/shared';
@@ -97,6 +102,26 @@ export const leadRoutes: FastifyPluginAsyncZod = async (app) => {
     '/leads/:leadId',
     { config: read, schema: { params: leadParams, response: { 200: leadDetailSchema } } },
     async (request) => getLead(deps, requireActor(request), request.params.leadId),
+  );
+
+  app.get(
+    '/leads/:leadId/related',
+    { config: read, schema: { params: leadParams, response: { 200: leadRelatedSchema } } },
+    async (request) => getLeadRelated(app.messaging, requireActor(request), request.params.leadId),
+  );
+
+  app.post(
+    '/leads/:leadId/messages',
+    {
+      config: { access: access.tenant('conversations:write') },
+      schema: {
+        params: leadParams,
+        body: sendMessageRequestSchema,
+        response: { 200: conversationDetailSchema },
+      },
+    },
+    async (request) =>
+      textLead(app.messaging, requireActor(request), request.params.leadId, request.body.body),
   );
 
   app.patch(

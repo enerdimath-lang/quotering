@@ -5,7 +5,6 @@ import {
   quoteDetailSchema,
   quoteListSchema,
   type Estimate,
-  type QuoteStatus,
 } from '@quotering/shared';
 import {
   Alert,
@@ -19,44 +18,53 @@ import {
   SelectField,
   Table,
   TextAreaField,
-  type Tone,
+  TextField,
 } from '@quotering/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { apiRequest, newRequestKey } from '../../lib/api';
-import { errorMessage } from '../../lib/forms';
+import { errorMessage, formValues } from '../../lib/forms';
 import { formatDate } from '../../lib/format';
 import { formatMoney } from '../../lib/money';
+import { LIST_REFRESH_MS } from '../../lib/queryClient';
 import { can, NoAccess } from '../../lib/session';
 import { useTenantApi } from '../../lib/tenantApi';
 import { emptyRow, EstimateCard, LinesEditor, toLines, type LineRow } from './QuoteLines';
+import { QUOTE_TONES } from './tones';
 
-export const QUOTE_TONES: Record<QuoteStatus, Tone> = {
-  draft: 'neutral',
-  pending_approval: 'warning',
-  approved: 'info',
-  sent: 'info',
-  accepted: 'success',
-  rejected: 'danger',
-  expired: 'neutral',
-};
-
-/** Every quote of the business, newest first. */
+/** Every quote of the business, newest first. Filters live in the address, so they can be linked to. */
 export function QuotesPage() {
   const { membership, base, key } = useTenantApi();
   const allowed = can(membership, 'quotes:read');
-  const [status, setStatus] = useState('');
-  const quotes = useQuery({
-    queryKey: key('quotes', status),
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('status') ?? '';
+  const status = (QUOTE_STATUSES as readonly string[]).includes(asked) ? asked : '';
+  const search = params.get('q') ?? '';
+  const filters = new URLSearchParams({
+    ...(status ? { status } : {}),
+    ...(search ? { q: search } : {}),
+  });
+  const quotes = useInfiniteQuery({
+    queryKey: key('quotes', 'list', filters.toString()),
     enabled: allowed,
-    queryFn: ({ signal }) =>
-      apiRequest(`${base}/quotes${status ? `?status=${status}` : ''}`, {
-        schema: quoteListSchema,
-        signal,
-      }),
+    refetchInterval: LIST_REFRESH_MS,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => {
+      const query = new URLSearchParams(filters);
+      if (pageParam) query.set('cursor', pageParam);
+      return apiRequest(`${base}/quotes?${query.toString()}`, { schema: quoteListSchema, signal });
+    },
+    getNextPageParam: (last) => last.nextCursor,
   });
   if (!allowed) return <NoAccess />;
+  const items = quotes.data?.pages.flatMap((page) => page.items) ?? [];
+  const filter = (name: 'status' | 'q', value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next);
+  };
 
   return (
     <div className="qr-stack">
@@ -67,12 +75,23 @@ export function QuotesPage() {
       <SelectField
         label="Show"
         value={status}
-        onChange={(event) => setStatus(event.target.value)}
+        onChange={(event) => filter('status', event.target.value)}
         options={[
           { value: '', label: 'All quotes' },
           ...QUOTE_STATUSES.map((value) => ({ value, label: QUOTE_STATUS_LABELS[value] })),
         ]}
       />
+      <form
+        role="search"
+        className="qr-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          filter('q', (formValues(event.currentTarget).q ?? '').trim());
+        }}
+      >
+        <TextField label="Customer or quote number" name="q" type="search" defaultValue={search} />
+        <Button type="submit">Search</Button>
+      </form>
       {quotes.isPending ? (
         <LoadingState label="Loading quotes" />
       ) : quotes.isError ? (
@@ -80,14 +99,16 @@ export function QuotesPage() {
           title="Quotes could not be loaded"
           action={<Button onClick={() => void quotes.refetch()}>Try again</Button>}
         />
-      ) : quotes.data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState
-          title={status ? 'No quotes with this status' : 'No quotes yet'}
+          title={
+            search ? 'No quotes found' : status ? 'No quotes with this status' : 'No quotes yet'
+          }
           description="Start a quote from a lead: open the lead and choose Write a quote."
         />
       ) : (
         <Table caption="Quotes" columns={['Quote', 'Customer', 'Total', 'Status', 'Open until']}>
-          {quotes.data.items.map((quote) => (
+          {items.map((quote) => (
             <tr key={quote.id}>
               <td>
                 <Link className="qr-link" to={`/t/${membership.tenantId}/quotes/${quote.id}`}>
@@ -105,6 +126,13 @@ export function QuotesPage() {
           ))}
         </Table>
       )}
+      {quotes.hasNextPage ? (
+        <div>
+          <Button onClick={() => void quotes.fetchNextPage()} loading={quotes.isFetchingNextPage}>
+            Show more
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -174,12 +174,89 @@ function QuestionEditor({
   );
 }
 
+/** Changes a service's name, usual length and whether it can be an emergency. */
+function ServiceEditor({
+  service,
+  base,
+  onSaved,
+  onClose,
+}: {
+  service: Service;
+  base: string;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const save = useMutation({
+    mutationFn: (values: Record<string, string>) =>
+      apiRequest(`${base}/services/${service.id}`, {
+        method: 'PATCH',
+        body: {
+          name: values.name,
+          durationMinutes: values.durationMinutes ? Number(values.durationMinutes) : null,
+          emergencyEligible: values.emergencyEligible === 'on',
+        },
+        schema: serviceSchema,
+      }),
+    onSuccess: onSaved,
+  });
+  const errors = fieldErrors(save.error);
+  return (
+    <Card title={`Change ${service.name}`} headingLevel={3}>
+      <form
+        className="qr-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate(formValues(event.currentTarget));
+        }}
+        noValidate
+      >
+        {save.isError ? <Alert tone="danger">{errorMessage(save.error)}</Alert> : null}
+        <div className="qr-grid-2">
+          <TextField
+            label="Name of the service"
+            name="name"
+            defaultValue={service.name}
+            autoFocus
+            required
+            error={errors.name}
+          />
+          <TextField
+            label="Usual length (minutes)"
+            name="durationMinutes"
+            type="number"
+            min={15}
+            max={1440}
+            step={15}
+            defaultValue={service.durationMinutes === null ? '' : String(service.durationMinutes)}
+            hint="Used for new bookings. Visits already booked keep their length."
+            error={errors.durationMinutes}
+          />
+        </div>
+        <CheckboxField
+          label="Can be booked as an emergency"
+          name="emergencyEligible"
+          defaultChecked={service.emergencyEligible}
+        />
+        <div className="qr-row">
+          <Button type="submit" variant="primary" loading={save.isPending}>
+            Save service
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 export function ServicesPage() {
   const { membership, base, key } = useTenantApi();
   const queryClient = useQueryClient();
   const allowed = can(membership, 'settings:read');
   const canEdit = can(membership, 'settings:write');
   const [editing, setEditing] = useState<string | null>(null);
+  const [changing, setChanging] = useState<string | null>(null);
   const addForm = useRef<HTMLFormElement>(null);
 
   const services = useQuery({
@@ -240,6 +317,7 @@ export function ServicesPage() {
     addService.mutate(formValues(event.currentTarget));
   };
   const editingService = services.data?.items.find((service) => service.id === editing);
+  const changingService = services.data?.items.find((service) => service.id === changing);
   const addErrors = fieldErrors(addService.error);
 
   return (
@@ -342,8 +420,22 @@ export function ServicesPage() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        aria-label={`Change ${service.name}`}
+                        onClick={() => {
+                          setEditing(null);
+                          setChanging(service.id);
+                        }}
+                      >
+                        Change
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         aria-label={`Edit questions for ${service.name}`}
-                        onClick={() => setEditing(service.id)}
+                        onClick={() => {
+                          setChanging(null);
+                          setEditing(service.id);
+                        }}
                       >
                         Questions
                       </Button>
@@ -367,6 +459,19 @@ export function ServicesPage() {
           </Table>
         )}
       </Card>
+
+      {canEdit && changingService ? (
+        <ServiceEditor
+          key={changingService.id}
+          service={changingService}
+          base={base}
+          onClose={() => setChanging(null)}
+          onSaved={() => {
+            setChanging(null);
+            void refresh();
+          }}
+        />
+      ) : null}
 
       {canEdit && editingService ? (
         <QuestionEditor

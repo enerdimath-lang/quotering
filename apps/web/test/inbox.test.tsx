@@ -148,7 +148,7 @@ describe('inbox', () => {
     expect(main().getByText('Website chat')).toBeInTheDocument();
     expect(main().getByText('Dana Dispatcher')).toBeInTheDocument();
     expect(main().getByRole('status')).toHaveTextContent('2 open · 1 need a person · 1 with new');
-    expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Inbox/ })).toBeInTheDocument();
     expect(api.calls.find((call) => call.path === `${BASE}/conversations`)?.query).toBe(
       'filter=open',
     );

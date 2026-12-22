@@ -27,7 +27,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
-import { formatMoney, parseAmount } from '../../lib/money';
+import { amountToText, formatMoney, parseAmount } from '../../lib/money';
 import { can, NoAccess } from '../../lib/session';
 import { blankToNull, useTenantApi } from '../../lib/tenantApi';
 
@@ -55,6 +55,7 @@ export function PricingPage() {
   const allowed = can(membership, 'pricing:read');
   const canEdit = can(membership, 'pricing:write');
   const form = useRef<HTMLFormElement>(null);
+  const [editing, setEditing] = useState<PriceItem | null>(null);
   const [kind, setKind] = useState<PriceKind>('fixed');
   const [amountError, setAmountError] = useState<Record<string, string>>({});
 
@@ -75,16 +76,30 @@ export function PricingPage() {
   };
   const add = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
-      apiRequest(`${base}/price-items`, { method: 'POST', body, schema: priceItemSchema }),
+      editing
+        ? apiRequest(`${base}/price-items/${editing.id}`, {
+            method: 'PUT',
+            body: { ...body, active: editing.active },
+            schema: priceItemSchema,
+          })
+        : apiRequest(`${base}/price-items`, { method: 'POST', body, schema: priceItemSchema }),
     onSuccess: () => {
       form.current?.reset();
+      setEditing(null);
       setKind('fixed');
       return refresh();
     },
   });
+  const edit = (item: PriceItem | null) => {
+    add.reset();
+    setAmountError({});
+    setEditing(item);
+    setKind(item?.kind ?? 'fixed');
+  };
   const remove = useMutation({
     mutationFn: (id: string) =>
       apiRequest(`${base}/price-items/${id}`, { method: 'DELETE', schema: okResponseSchema }),
+    onSuccess: () => edit(null),
     onSettled: refresh,
   });
 
@@ -146,15 +161,25 @@ export function PricingPage() {
                 <td>{item.taxable ? 'Taxable' : 'Not taxable'}</td>
                 <td>
                   {canEdit ? (
-                    <ConfirmButton
-                      label={`Remove ${item.name}`}
-                      question={`Remove ${item.name}?`}
-                      confirmLabel="Remove"
-                      loading={remove.isPending && remove.variables === item.id}
-                      onConfirm={() => remove.mutate(item.id)}
-                    >
-                      Remove
-                    </ConfirmButton>
+                    <span className="qr-row">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Change ${item.name}`}
+                        onClick={() => edit(item)}
+                      >
+                        Change
+                      </Button>
+                      <ConfirmButton
+                        label={`Remove ${item.name}`}
+                        question={`Remove ${item.name}?`}
+                        confirmLabel="Remove"
+                        loading={remove.isPending && remove.variables === item.id}
+                        onConfirm={() => remove.mutate(item.id)}
+                      >
+                        Remove
+                      </ConfirmButton>
+                    </span>
                   ) : (
                     <span className="qr-muted">None</span>
                   )}
@@ -166,14 +191,30 @@ export function PricingPage() {
       </Card>
 
       {canEdit ? (
-        <Card title="Add a price">
+        <Card title={editing ? `Change ${editing.name}` : 'Add a price'}>
           {prices.data && currency === null ? (
             <Alert>Choose a currency in Business details before adding prices.</Alert>
           ) : (
-            <form ref={form} className="qr-form" onSubmit={submit} noValidate>
+            <form
+              key={editing?.id ?? 'new'}
+              ref={form}
+              className="qr-form"
+              onSubmit={submit}
+              noValidate
+            >
+              {editing ? (
+                <p className="qr-muted">Quotes already written keep the price they have.</p>
+              ) : null}
               {add.isError ? <Alert tone="danger">{errorMessage(add.error)}</Alert> : null}
               <div className="qr-grid-2">
-                <TextField label="Name" name="name" required error={errors.name} />
+                <TextField
+                  label="Name"
+                  name="name"
+                  defaultValue={editing?.name ?? ''}
+                  autoFocus={editing !== null}
+                  required
+                  error={errors.name}
+                />
                 <SelectField
                   label="Kind of price"
                   value={kind}
@@ -188,6 +229,9 @@ export function PricingPage() {
                         : `Amount${currency ? ` (${currency})` : ''}`
                     }
                     name="amount"
+                    defaultValue={
+                      editing?.amountCents == null ? '' : amountToText(editing.amountCents)
+                    }
                     inputMode="decimal"
                     required
                     error={amountError.amount ?? errors.amountCents}
@@ -197,6 +241,9 @@ export function PricingPage() {
                   <TextField
                     label={`Highest amount${currency ? ` (${currency})` : ''}`}
                     name="maxAmount"
+                    defaultValue={
+                      editing?.maxAmountCents == null ? '' : amountToText(editing.maxAmountCents)
+                    }
                     inputMode="decimal"
                     required
                     error={amountError.maxAmount ?? errors.maxAmountCents}
@@ -206,6 +253,7 @@ export function PricingPage() {
                   <TextField
                     label="One unit is"
                     name="unitLabel"
+                    defaultValue={editing?.unitLabel ?? ''}
                     hint="For example: window, square foot."
                     required
                     error={errors.unitLabel}
@@ -215,7 +263,7 @@ export function PricingPage() {
                   <SelectField
                     label="Service"
                     name="serviceId"
-                    defaultValue=""
+                    defaultValue={editing?.serviceId ?? ''}
                     hint="Optional. Leave as general for fees that apply to any job."
                     options={[
                       { value: '', label: 'General' },
@@ -228,11 +276,20 @@ export function PricingPage() {
                   />
                 ) : null}
               </div>
-              <CheckboxField label="Taxable" name="taxable" defaultChecked />
-              <div>
+              <CheckboxField
+                label="Taxable"
+                name="taxable"
+                defaultChecked={editing?.taxable ?? true}
+              />
+              <div className="qr-row">
                 <Button type="submit" variant="primary" loading={add.isPending}>
-                  Add price
+                  {editing ? 'Save price' : 'Add price'}
                 </Button>
+                {editing ? (
+                  <Button variant="ghost" onClick={() => edit(null)}>
+                    Cancel
+                  </Button>
+                ) : null}
               </div>
             </form>
           )}

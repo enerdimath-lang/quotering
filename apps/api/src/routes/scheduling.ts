@@ -1,4 +1,5 @@
 import {
+  addVisitNote,
   AppError,
   approveAppointment,
   cancelAppointment,
@@ -19,6 +20,7 @@ import {
   tenantOfState,
 } from '@quotering/core';
 import {
+  addNoteRequestSchema,
   appointmentDetailSchema,
   appointmentListQuerySchema,
   appointmentListSchema,
@@ -199,6 +201,28 @@ export const schedulingRoutes: FastifyPluginAsyncZod = async (app) => {
         request.params.appointmentId,
         request.body.reason,
       ),
+  );
+
+  app.post(
+    '/appointments/:appointmentId/notes',
+    {
+      config: own,
+      schema: {
+        params: appointmentParams,
+        body: addNoteRequestSchema,
+        response: { 200: appointmentDetailSchema },
+      },
+    },
+    async (request) => {
+      const actor = requireActor(request);
+      return addVisitNote(
+        deps,
+        actor,
+        request.params.appointmentId,
+        request.body.text,
+        roleHasPermission(actor.role, 'appointments:read'),
+      );
+    },
   );
 
   app.post(

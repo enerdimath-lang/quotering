@@ -272,8 +272,8 @@ export async function findOrCreateConversation(
   return row.id;
 }
 
-/** When the quiet hours that hold a message back now are over. */
-async function quietHoursEnd(tx: Tx, tenantId: string, now: Date): Promise<Date> {
+/** When the quiet hours that hold a message back now are over. `now` itself outside them. */
+export async function quietHoursEnd(tx: Tx, tenantId: string, now: Date): Promise<Date> {
   const profile = await readProfileRow(tx, tenantId);
   const { quietHours } = countryProfile(profile?.country ?? null);
   const zone = profile?.timeZone;

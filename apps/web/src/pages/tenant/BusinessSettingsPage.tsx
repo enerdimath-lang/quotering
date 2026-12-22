@@ -10,6 +10,7 @@ import {
   okResponseSchema,
   postalExample,
   tenantSchema,
+  type Location,
 } from '@quotering/shared';
 import {
   Alert,
@@ -27,7 +28,7 @@ import {
   TextField,
 } from '@quotering/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useRef, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api';
 import { errorMessage, fieldErrors, formValues } from '../../lib/forms';
 import { can, ME_KEY, NoAccess } from '../../lib/session';
@@ -48,6 +49,7 @@ export function BusinessSettingsPage() {
   const queryClient = useQueryClient();
   const allowed = can(membership, 'tenant:update');
   const locationForm = useRef<HTMLFormElement>(null);
+  const [editing, setEditing] = useState<Location | null>(null);
   const zones = useMemo(() => timeZones().map((zone) => ({ value: zone, label: zone })), []);
 
   const tenant = useQuery({
@@ -102,8 +104,8 @@ export function BusinessSettingsPage() {
   });
   const addLocation = useMutation({
     mutationFn: (values: Record<string, string>) =>
-      apiRequest(`${base}/locations`, {
-        method: 'POST',
+      apiRequest(editing ? `${base}/locations/${editing.id}` : `${base}/locations`, {
+        method: editing ? 'PUT' : 'POST',
         body: {
           name: values.name,
           line1: values.line1,
@@ -111,12 +113,14 @@ export function BusinessSettingsPage() {
           city: values.city,
           region: blankToNull(values.region),
           postalCode: values.postalCode,
-          isPrimary: values.isPrimary === 'on',
+          // The main location stays the main one until another takes its place.
+          isPrimary: editing?.isPrimary === true || values.isPrimary === 'on',
         },
         schema: locationSchema,
       }),
     onSuccess: () => {
       locationForm.current?.reset();
+      setEditing(null);
       void refreshChecklist();
       return queryClient.invalidateQueries({ queryKey: key('locations') });
     },
@@ -125,6 +129,7 @@ export function BusinessSettingsPage() {
     mutationFn: (id: string) =>
       apiRequest(`${base}/locations/${id}`, { method: 'DELETE', schema: okResponseSchema }),
     onSettled: () => {
+      setEditing(null);
       void refreshChecklist();
       return queryClient.invalidateQueries({ queryKey: key('locations') });
     },
@@ -290,15 +295,30 @@ export function BusinessSettingsPage() {
                     {location.postalCode}
                   </td>
                   <td>
-                    <ConfirmButton
-                      label={`Remove ${location.name}`}
-                      question={`Remove ${location.name}?`}
-                      confirmLabel="Remove"
-                      loading={removeLocation.isPending && removeLocation.variables === location.id}
-                      onConfirm={() => removeLocation.mutate(location.id)}
-                    >
-                      Remove
-                    </ConfirmButton>
+                    <span className="qr-row">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Change ${location.name}`}
+                        onClick={() => {
+                          addLocation.reset();
+                          setEditing(location);
+                        }}
+                      >
+                        Change
+                      </Button>
+                      <ConfirmButton
+                        label={`Remove ${location.name}`}
+                        question={`Remove ${location.name}?`}
+                        confirmLabel="Remove"
+                        loading={
+                          removeLocation.isPending && removeLocation.variables === location.id
+                        }
+                        onConfirm={() => removeLocation.mutate(location.id)}
+                      >
+                        Remove
+                      </ConfirmButton>
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -307,37 +327,60 @@ export function BusinessSettingsPage() {
 
           {p.country ? (
             <form
+              key={editing?.id ?? 'new'}
               ref={locationForm}
               className="qr-form"
-              aria-label="Add a location"
+              aria-label={editing ? `Change ${editing.name}` : 'Add a location'}
               onSubmit={submit(addLocation.mutate)}
               noValidate
             >
-              <h3 className="qr-card__title">Add a location</h3>
+              <h3 className="qr-card__title">
+                {editing ? `Change ${editing.name}` : 'Add a location'}
+              </h3>
               {addLocation.isError ? (
                 <Alert tone="danger">{errorMessage(addLocation.error)}</Alert>
               ) : null}
               <div className="qr-grid-2">
-                <TextField label="Location name" name="name" required error={locationErrors.name} />
+                <TextField
+                  label="Location name"
+                  name="name"
+                  defaultValue={editing?.name ?? ''}
+                  autoFocus={editing !== null}
+                  required
+                  error={locationErrors.name}
+                />
                 <TextField
                   label="Street address"
                   name="line1"
+                  defaultValue={editing?.line1 ?? ''}
                   autoComplete="address-line1"
                   required
                   error={locationErrors.line1}
                 />
-                <TextField label="Address line 2" name="line2" autoComplete="address-line2" />
+                <TextField
+                  label="Address line 2"
+                  name="line2"
+                  defaultValue={editing?.line2 ?? ''}
+                  autoComplete="address-line2"
+                />
                 <TextField
                   label="City"
                   name="city"
+                  defaultValue={editing?.city ?? ''}
                   autoComplete="address-level2"
                   required
                   error={locationErrors.city}
                 />
-                <TextField label="State or region" name="region" autoComplete="address-level1" />
+                <TextField
+                  label="State or region"
+                  name="region"
+                  defaultValue={editing?.region ?? ''}
+                  autoComplete="address-level1"
+                />
                 <TextField
                   label="Postal code"
                   name="postalCode"
+                  defaultValue={editing?.postalCode ?? ''}
                   autoComplete="postal-code"
                   required
                   hint={
@@ -346,11 +389,18 @@ export function BusinessSettingsPage() {
                   error={locationErrors.postalCode}
                 />
               </div>
-              <CheckboxField label="Make this the main location" name="isPrimary" />
-              <div>
+              {editing?.isPrimary ? null : (
+                <CheckboxField label="Make this the main location" name="isPrimary" />
+              )}
+              <div className="qr-row">
                 <Button type="submit" loading={addLocation.isPending}>
-                  Add location
+                  {editing ? 'Save location' : 'Add location'}
                 </Button>
+                {editing ? (
+                  <Button variant="ghost" onClick={() => setEditing(null)}>
+                    Cancel
+                  </Button>
+                ) : null}
               </div>
             </form>
           ) : (

@@ -1,6 +1,7 @@
 import { and, desc, eq, newId, schema, sql, withTenant, type Tx } from '@quotering/db';
 import {
   AUDIENCE_EXCLUSIONS,
+  BLOCK_REASON_LABELS,
   CAMPAIGN_GAP_DAYS,
   CAMPAIGN_OPT_OUT,
   costPerBooked,
@@ -18,13 +19,14 @@ import {
 import { notFound, ruleViolation } from '../errors';
 import { recordAudit } from '../identity/audit';
 import { clock } from '../identity/context';
+import { messagesThisMonth, readEntitlements } from '../identity/plans';
 import type { TenantActor } from '../identity/tenants';
 import { lockKey } from '../leads/intake';
 import type { MessagingDeps } from '../messaging/numbers';
 import { textCustomer } from '../scheduling/notify';
 import { readProfileRow } from '../setup/profile';
 
-const { campaignRecipients, campaigns, users } = schema;
+const { campaignRecipients, campaigns, messages, users } = schema;
 
 export type CampaignDeps = MessagingDeps;
 
@@ -215,7 +217,8 @@ export async function createCampaign(
 /**
  * Sends a draft campaign, once. Each eligible customer gets one text through the send gate, which
  * checks opt-outs, marketing consent, test mode and quiet hours again. Customers left out, and
- * messages the gate held back, are recorded with the reason.
+ * messages the gate held back, are recorded with the reason. A campaign that the plan or test mode
+ * would stop part-way is refused as a whole and stays a draft, so it can be sent properly later.
  */
 export async function sendCampaign(
   deps: CampaignDeps,
@@ -246,7 +249,21 @@ export async function sendCampaign(
       .slice(0, MAX_CAMPAIGN_RECIPIENTS);
     if (eligible.length === 0)
       throw ruleViolation('Nobody in this audience can be sent a campaign');
+    const { limits } = await readEntitlements(tx, actor.tenantId);
+    if (limits.messagesPerMonth !== null) {
+      const left = Math.max(
+        0,
+        limits.messagesPerMonth - (await messagesThisMonth(tx, actor.tenantId, now)),
+      );
+      if (left < eligible.length) {
+        throw ruleViolation(
+          `This campaign needs ${eligible.length} messages and your plan has ${left} left this month. Nothing was sent.`,
+        );
+      }
+    }
 
+    let accepted = 0;
+    let heldBack: keyof typeof BLOCK_REASON_LABELS | null = null;
     const body = `${campaign.message} ${CAMPAIGN_OPT_OUT}`;
     for (const candidate of eligible) {
       const sent = await textCustomer(deps, tx, actor.tenantId, candidate.id, {
@@ -256,6 +273,13 @@ export async function sendCampaign(
         now,
       });
       const status = sent === null ? 'no_channel' : sent.status === 'blocked' ? 'blocked' : 'sent';
+      if (sent?.blockedReason === 'test_mode') {
+        throw ruleViolation(
+          'The business is in test mode, so customers cannot be reached. Nothing was sent. Go live first.',
+        );
+      }
+      if (status === 'sent') accepted += 1;
+      else heldBack ??= sent?.blockedReason ?? null;
       await tx.insert(campaignRecipients).values({
         id: newId(),
         tenantId: actor.tenantId,
@@ -266,6 +290,13 @@ export async function sendCampaign(
         blockedReason: sent?.blockedReason ?? null,
         createdAt: now,
       });
+    }
+    if (accepted === 0) {
+      throw ruleViolation(
+        heldBack
+          ? `Nothing was sent. Reason: ${BLOCK_REASON_LABELS[heldBack]}.`
+          : 'Nothing was sent: no phone number of the business can send texts.',
+      );
     }
     await tx
       .update(campaigns)
@@ -302,8 +333,18 @@ export async function getCampaignResults(
     if (!row) throw notFound('Campaign');
     const sentAt = row.campaign.sentAt;
     const statuses = await tx
-      .select({ status: campaignRecipients.status, reason: campaignRecipients.blockedReason })
+      .select({
+        // A message can still be held back between being queued and being sent.
+        status: sql<string>`case when ${messages.status} = 'blocked' then 'blocked' else ${campaignRecipients.status} end`,
+        reason: sql<
+          string | null
+        >`coalesce(${messages.blockedReason}, ${campaignRecipients.blockedReason})`,
+      })
       .from(campaignRecipients)
+      .leftJoin(
+        messages,
+        and(eq(messages.tenantId, actor.tenantId), eq(messages.id, campaignRecipients.messageId)),
+      )
       .where(
         and(
           eq(campaignRecipients.tenantId, actor.tenantId),

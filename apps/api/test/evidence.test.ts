@@ -265,8 +265,10 @@ describe('uploading', () => {
 
     const analyst = await addMember(t, b, 'analyst');
     expect((await get(b, `/leads/${customer.id}/evidence`, analyst)).statusCode).toBe(403);
+    expect((await upload(b, customer.id, png(), 'image/png', analyst)).statusCode).toBe(403);
+    // A technician adds photos only where they have a visit.
     const technician = await addMember(t, b, 'technician');
-    expect((await upload(b, customer.id, png(), 'image/png', technician)).statusCode).toBe(403);
+    expect((await upload(b, customer.id, png(), 'image/png', technician)).statusCode).toBe(404);
     expect(
       (await send('PUT', b, `/evidence/${item.id}/review`, { reviewed: null }, technician))
         .statusCode,
@@ -277,7 +279,7 @@ describe('uploading', () => {
     expect(await itemsOf(b, customer.id)).toHaveLength(1);
   });
 
-  it('shows a technician only the files of a lead they have a visit for', async () => {
+  it('lets a technician see and add files, and write notes, only for their own visits', async () => {
     const b = await business();
     await send('PUT', b, '/hours', {
       intervals: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, opens: '09:00', closes: '17:00' })),
@@ -309,6 +311,30 @@ describe('uploading', () => {
     expect(await itemsOf(b, visited.id, technician)).toHaveLength(1);
     expect((await get(b, `/leads/${unvisited.id}/evidence`, technician)).statusCode).toBe(404);
     expect((await get(b, `/leads/${visited.id}/evidence`, elsewhere)).statusCode).toBe(404);
+
+    const photo = png(900, 700);
+    expect((await upload(b, unvisited.id, photo, 'image/png', technician)).statusCode).toBe(404);
+    expect((await upload(b, visited.id, photo, 'image/png', elsewhere)).statusCode).toBe(404);
+    expect((await upload(b, visited.id, photo, 'image/png', technician)).statusCode).toBe(201);
+
+    const visit = `/appointments/${booked.json<{ id: string }>().id}`;
+    const text = 'Replaced the valve. Needs a new hose next time.';
+    expect(
+      (await send('POST', b, `/leads/${visited.id}/notes`, { text: 'Pays late' })).statusCode,
+    ).toBe(201);
+    const written = await send('POST', b, `${visit}/notes`, { text }, technician);
+    expect(written.statusCode, written.body).toBe(200);
+    // The office's own notes about the lead are not shown to a technician.
+    const seen = await get(b, visit, technician);
+    expect(seen.json<{ visitNotes: unknown[] }>().visitNotes).toEqual([
+      expect.objectContaining({ text, authorName: 'Test technician' }),
+    ]);
+    expect(seen.body).not.toContain('Pays late');
+    expect((await get(b, `/leads/${visited.id}`)).body).toContain(text);
+    expect((await send('POST', b, `${visit}/notes`, { text }, elsewhere)).statusCode).toBe(404);
+    expect((await send('POST', b, `${visit}/notes`, { text: ' ' }, technician)).statusCode).toBe(
+      400,
+    );
   });
 });
 

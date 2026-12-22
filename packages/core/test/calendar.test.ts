@@ -166,6 +166,16 @@ describe('Google Calendar', () => {
     });
   });
 
+  it('writes a new entry when the old one is not in this calendar', async () => {
+    const { calendar, calls } = network([
+      { json: { access_token: 'a' } },
+      { status: 404 },
+      { json: { id: 'event-2' } },
+    ]);
+    expect(await calendar.upsert(credential, event, 'other-calendar')).toBe('event-2');
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'PUT', 'POST']);
+  });
+
   it('says whether a failure is worth another try', async () => {
     const outcome = async (...answers: Parameters<typeof network>[0]) =>
       (await failure(network(answers).calendar.upsert(credential, event, null))).retryable;
