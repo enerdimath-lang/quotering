@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly, so a break caused by a new dependency or runtime release is seen without a code change.
+  schedule:
+    - cron: '0 5 * * 1'
 
 concurrency:
   group: ci-${{ github.ref }}

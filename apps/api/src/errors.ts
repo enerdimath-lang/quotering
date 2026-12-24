@@ -44,7 +44,10 @@ export function registerErrorHandling(app: App): void {
     }
 
     if (isResponseSerializationError(error)) {
-      request.log.error({ err: error }, 'Response did not match its schema');
+      request.log.error(
+        { event: 'request.bad_response', err: error },
+        'Response did not match its schema',
+      );
       return send(reply, request, 500, 'internal_error', 'Something went wrong');
     }
 
@@ -60,7 +63,7 @@ export function registerErrorHandling(app: App): void {
       return send(reply, request, status, 'bad_request', 'The request could not be processed');
     }
 
-    request.log.error({ err: error }, 'Unhandled error');
+    request.log.error({ event: 'request.failed', err: error }, 'Unhandled error');
     return send(reply, request, 500, 'internal_error', 'Something went wrong');
   });
 }

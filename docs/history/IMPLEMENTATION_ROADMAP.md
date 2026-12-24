@@ -1,8 +1,8 @@
 # Implementation roadmap
 
-Each phase has one branch, stacked on the previous one ([ADR-0008](adr/0008-git-and-phases.md)). A phase is done when
+Each phase has one branch, stacked on the previous one ([ADR-0008](../adr/0008-git-and-phases.md)). A phase is done when
 its acceptance criteria hold and `npm run check` (lint, typecheck, tests, build) passes. Results go in
-[PHASE_LOG.md](PHASE_LOG.md); feature status goes in [FEATURE_TRACEABILITY.md](FEATURE_TRACEABILITY.md).
+[PHASE_LOG.md](PHASE_LOG.md); feature status goes in [FEATURE_TRACEABILITY.md](../FEATURE_TRACEABILITY.md).
 
 Rules that apply to every phase:
 
@@ -17,7 +17,7 @@ Rules that apply to every phase:
 
 Branch `main`. Commit `docs: phase 0 discovery, architecture and roadmap`.
 
-Delivered: [PHASE_0_REPORT.md](PHASE_0_REPORT.md), [ARCHITECTURE.md](ARCHITECTURE.md), ADRs 0001–0008, this roadmap, the
+Delivered: [PHASE_0_REPORT.md](PHASE_0_REPORT.md), [ARCHITECTURE.md](../ARCHITECTURE.md), ADRs 0001–0008, this roadmap, the
 traceability file, `README.md`, `.gitignore`.
 
 ## Phase 1: foundation
@@ -256,6 +256,6 @@ Features: AD-05, AD-06, AD-10, AD-13, AD-15, AD-16, AD-17, AD-18.
 
 Real-time AI voice, multilingual voice, public business profiles and agent APIs, wider payments, autonomous agents,
 technician copilot, forecasting, advanced dispatch, other verticals. Extension points are noted in
-[ARCHITECTURE.md](ARCHITECTURE.md); nothing is implemented until separately approved.
+[ARCHITECTURE.md](../ARCHITECTURE.md); nothing is implemented until separately approved.
 
 Features: MR-10.

@@ -1,5 +1,6 @@
 import { publicApiUrl, type AppConfig } from '../config';
-import { createTwilioSender } from './twilio';
+import { tracedFetch, type AdapterOptions } from '../vendorFetch';
+import { createTwilioSender, TWILIO } from './twilio';
 import { MockSender, type ChannelSender } from './types';
 
 export const TWILIO_WEBHOOK_PATHS = {
@@ -12,7 +13,7 @@ export const TWILIO_WEBHOOK_PATHS = {
 } as const;
 
 /** The sender the configuration asks for. Without provider credentials, the mock. */
-export function createSender(config: AppConfig): ChannelSender {
+export function createSender(config: AppConfig, options: AdapterOptions = {}): ChannelSender {
   if (
     config.CHANNEL_PROVIDER === 'twilio' &&
     config.TWILIO_ACCOUNT_SID &&
@@ -22,6 +23,7 @@ export function createSender(config: AppConfig): ChannelSender {
       accountSid: config.TWILIO_ACCOUNT_SID,
       authToken: config.TWILIO_AUTH_TOKEN,
       statusCallbackUrl: `${publicApiUrl(config)}${TWILIO_WEBHOOK_PATHS.smsStatus}`,
+      ...(options.logger ? { fetch: tracedFetch(options.logger, TWILIO) } : {}),
     });
   }
   return new MockSender();

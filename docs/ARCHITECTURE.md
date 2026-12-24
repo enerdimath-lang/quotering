@@ -37,41 +37,81 @@ calendar and CRM sync). Both are stateless, so either can be scaled out.
 
 ## 2. Repository layout
 
-Packages are created in the phase that first needs them. Nothing is scaffolded empty.
+| Path              | Side     | Contents                                                                      |
+| ----------------- | -------- | ----------------------------------------------------------------------------- |
+| `apps/web`        | frontend | React app: contractor workspace, platform console, public pages               |
+| `packages/ui`     | frontend | Design tokens and accessible components                                       |
+| `apps/api`        | backend  | Fastify server: routes, access control, webhook endpoints. No business rules  |
+| `apps/worker`     | backend  | Job handlers and schedules. Thin wrappers around functions in core            |
+| `packages/core`   | backend  | Every business domain, the vendor adapters, configuration, logging and jobs   |
+| `packages/db`     | backend  | Drizzle schema, migrations, tenant-scoped database access, row-level security |
+| `packages/shared` | both     | Zod schemas, API contracts, error codes, permissions, pure calculations       |
+| `scripts`         | tooling  | Database setup and migration, backup and restore check, smoke test, load test |
 
-| Path                     | Layer    | Contents                                                          | First phase |
-| ------------------------ | -------- | ----------------------------------------------------------------- | ----------- |
-| `apps/api`               | app      | Fastify server, routes, webhook endpoints                         | 1           |
-| `apps/worker`            | app      | Job handlers                                                      | 1           |
-| `apps/web`               | app      | React app: contractor workspace, platform admin, public pages     | 1           |
-| `packages/shared`        | core     | Zod schemas, API contracts, error codes, shared types             | 1           |
-| `packages/db`            | core     | Drizzle schema, migrations, tenant-scoped database access         | 1           |
-| `packages/core`          | core     | Config, logging, auth, tenancy, permissions, audit, jobs, consent | 1–2         |
-| `packages/ui`            | core     | Design tokens and accessible components                           | 1           |
-| `packages/messaging`     | core     | Channel-neutral conversation and message model, dispatch          | 5           |
-| `packages/channels`      | adapter  | Twilio (voice, SMS, WhatsApp) and mock channel                    | 5           |
-| `packages/ai`            | core     | Provider-neutral AI interface, structured output, tool registry   | 6           |
-| `packages/integrations`  | adapter  | Calendar, CRM, storage and payment contracts and adapters         | 7–11        |
-| `packages/home-services` | vertical | Templates, qualification, pricing, booking rules, reports         | 3           |
+Inside `apps/web/src`: `pages/` holds the screens by business area, `layouts/` the two page frames, and
+`lib/` the API client, session and formatting helpers.
+
+Inside `packages/core/src`, one folder per domain:
+
+| Folder          | Domain                                                                 |
+| --------------- | ---------------------------------------------------------------------- |
+| `identity`      | Accounts, sessions, two-step sign-in, businesses, plans, audit, email  |
+| `setup`         | Business profile, services, hours, service area, templates, onboarding |
+| `leads`         | Intake, contacts, duplicates and merging                               |
+| `channels`      | The channel-neutral sender interface and its Twilio and mock adapters  |
+| `messaging`     | Calls, messages, numbers and the send gate                             |
+| `conversations` | Inbox, website chat, staff replies                                     |
+| `ai`            | Provider interface, prompt, tools and the turn rules                   |
+| `scheduling`    | Appointments, reminders, the calendar interface and its Google adapter |
+| `evidence`      | Uploads, file storage (local and S3), photo reading                    |
+| `pricing`       | Pricing rule versions, estimates and quotes                            |
+| `integrations`  | Jobber, outgoing webhooks, API keys, outbound events                   |
+| `growth`        | Payments (Stripe), review requests, campaigns                          |
+| `analytics`     | Reports, CSV and PDF                                                   |
+| `alerts`        | Notifications to the business's own people                             |
+| `privacy`       | Removing a customer's data, retention                                  |
+
+The first plan had separate packages for messaging, channels, AI, integrations and the home-services vertical. They
+were kept as folders of core instead; [DECISIONS.md](DECISIONS.md) says why and when to split them out.
+
+### Vendor adapters
+
+Everything that knows a vendor's wire format is in one file, behind an interface, chosen by a factory from
+configuration. Replacing or upgrading a vendor touches that file and its contract test, and nothing else.
+
+| Vendor             | Interface          | Adapter file                      | Chosen by                          |
+| ------------------ | ------------------ | --------------------------------- | ---------------------------------- |
+| Twilio             | `ChannelSender`    | `core/src/channels/twilio.ts`     | `channels/factory.ts`              |
+| Anthropic (Claude) | `AiProvider`       | `core/src/ai/anthropic.ts`        | `ai/factory.ts`                    |
+| Google Calendar    | `CalendarProvider` | `core/src/scheduling/calendar.ts` | `scheduling/factory.ts`            |
+| Jobber             | `CrmProvider`      | `core/src/integrations/crm.ts`    | `integrations/factory.ts`          |
+| Stripe             | functions          | `core/src/growth/stripe.ts`       | per-business key, in `payments.ts` |
+| S3-compatible      | `FileStorage`      | `core/src/evidence/storage.ts`    | `createFileStorage`                |
+| SMTP               | `Mailer`           | `core/src/identity/mailer.ts`     | `createMailer`                     |
+
+The assistant's instructions are one versioned file, `core/src/ai/prompt.ts`. Each adapter has a mock or a
+replaceable `fetch`, which is how the tests run without a network.
 
 ### Dependency rule
 
 ```mermaid
 flowchart TD
-  apps[apps/*] --> vertical[packages/home-services]
-  apps --> core
-  vertical --> core[core packages]
-  adapters[adapter packages] --> core
-  apps --> adapters
-  core --> shared[packages/shared]
+  web[apps/web] --> ui[packages/ui]
+  web --> shared[packages/shared]
+  api[apps/api] --> core[packages/core]
+  worker[apps/worker] --> core
+  core --> db[packages/db]
+  core --> shared
+  db --> shared
 ```
 
-- Core packages never import the vertical or an adapter. They define the interfaces adapters implement.
-- The vertical never imports an adapter. It asks for an interface (for example `CalendarProvider`).
-- Only `apps/*` wires concrete adapters to interfaces.
-- ESLint enforces these import boundaries from Phase 1.
+- `packages/shared` imports nothing from the workspace.
+- Browser code imports only `packages/shared` and `packages/ui`.
+- Packages never import an app.
+- ESLint enforces these boundaries (`eslint.config.js`).
 
-A second product (clinics, e-commerce) would be a new vertical package and new routes, with no change to core.
+A second product (clinics, e-commerce) would add its own domain folders and routes; at that point the home-services
+folders move to a package of their own.
 
 ## 3. Domain model
 
@@ -238,7 +278,7 @@ and rate limits. A refusal is recorded with its reason.
 | Secrets          | Environment variables validated at start; never logged. Integration credentials encrypted with AES-256-GCM using a key from the environment, with a key id for rotation. |
 | Logging          | Structured JSON. Message bodies, phone numbers, emails, tokens and file URLs are redacted by default.                                                                    |
 | Input            | Zod validation at every boundary; parameterized SQL only.                                                                                                                |
-| Public endpoints | Rate limits, honeypot and time checks on forms, size limits, optional CAPTCHA hook.                                                                                      |
+| Public endpoints | Rate limits, honeypot and time checks on forms, size limits.                                                                                                             |
 | Files            | Type and size checks, random object keys, short-lived signed URLs, retention rules.                                                                                      |
 | Consent          | `consents` records source, purpose, status and time. `suppressions` is checked by the send gate. STOP and equivalents are handled per channel.                           |
 | Deletion         | Contact erasure removes or anonymizes messages, evidence and identities, and is audited.                                                                                 |
@@ -246,7 +286,7 @@ and rate limits. A refusal is recorded with its reason.
 | Headers          | Helmet defaults, strict CORS allowlist, CSP for the web app.                                                                                                             |
 
 Having these features does not make a deployment legally compliant. Country rules need professional review before
-production messaging is enabled; see `docs/COMPLIANCE_NOTES.md` (from Phase 5).
+production messaging is enabled; see `docs/COMPLIANCE_NOTES.md`.
 
 ## 11. Frontend
 
@@ -258,14 +298,31 @@ production messaging is enabled; see `docs/COMPLIANCE_NOTES.md` (from Phase 5).
 - Three surfaces in one app: `/app/...` (contractor workspace), `/platform/...` (platform admin), `/r/:slug` (public
   request page, mobile first).
 
-## 12. Testing
+## 12. Logging
+
+One structured JSON line per event, written by the shared logger (`packages/core/src/logger.ts`, pino). Never
+`console`: ESLint refuses it outside `scripts/` and the two `main.ts` files.
+
+- **`event`** names what happened as `area.action`: `webhook.rejected`, `job.completed`, `vendor.call`. Search on
+  it. `name` is the process (`api` or `worker`).
+- **Correlation:** every API line carries `reqId`, which is also the `requestId` in an error response. Every job
+  line carries `job` and `jobId`. Domain lines add the id they concern (`messageId`, `appointmentId`, ...).
+- **Vendor calls:** every request to Twilio, Anthropic, Google, Jobber, Stripe, S3 and a business's webhook address
+  logs `vendor.call` with `vendor`, `method`, `host`, `status` and `durationMs`. The path, query, headers and
+  body are never logged: they carry account ids, tokens and customer data.
+- **Redaction** is not left to the call site. The logger replaces phone numbers, email addresses, tokens, message
+  bodies and file links in every object and string it is given (`packages/core/src/redact.ts`).
+- **Errors** are logged with `err` (message and stack) once, where they are handled: the API's error handler for
+  requests, the job queue for jobs.
+
+## 13. Testing
 
 | Kind        | Tool                                        | Notes                                            |
 | ----------- | ------------------------------------------- | ------------------------------------------------ |
 | Unit        | Vitest                                      | Domain logic: pricing, rules, schedules, parsers |
 | Integration | Vitest + real PostgreSQL (`quotering_test`) | Routes, row-level security, migrations, jobs     |
 | Component   | Vitest + Testing Library                    | Important controls and forms                     |
-| End to end  | Playwright                                  | Key journeys, from Phase 2                       |
+| Smoke       | `npm run test:smoke`                        | Read-only checks against a running deployment    |
 | Contract    | Vitest with recorded provider payloads      | Twilio, calendar, CRM, Stripe adapters           |
 
 Every phase adds a tenant-isolation test for each new tenant-owned table. A known defect is written as

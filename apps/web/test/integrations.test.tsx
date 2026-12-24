@@ -60,7 +60,9 @@ const routes = (role: TenantRole, overrides: Record<string, unknown> = {}) =>
   }) as never;
 
 describe('integrations', () => {
-  it('shows what is sent before anything is connected', async () => {
+  // Renders the whole screen and then runs the accessibility scan over it. Under a full
+  // parallel run that can pass the default five seconds without anything being wrong.
+  it('shows what is sent before anything is connected', { timeout: 20_000 }, async () => {
     mockApi(routes('owner'));
     const { container } = renderApp(`/t/${TENANT}/integrations`);
     const main = within(await screen.findByRole('main'));

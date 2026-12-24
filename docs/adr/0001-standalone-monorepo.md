@@ -23,7 +23,7 @@ QuoteRing is a new TypeScript monorepo in this folder. Its code is read-only ref
 
 ## Consequences
 
-- Good ideas are carried over as designs, not as code (listed in `docs/PHASE_0_REPORT.md`).
+- Good ideas are carried over as designs, not as code (listed in `docs/history/PHASE_0_REPORT.md`).
 - QuoteRing has its own database. It never reads or writes the reference platform's.
 - If the business later wants QuoteRing data inside the reference platform, that is an integration through QuoteRing's public API
   (Phase 10), not a shared database.

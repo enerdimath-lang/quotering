@@ -10,9 +10,9 @@ import {
   createMailer,
   JobQueue,
   loadConfig,
+  loadEnvFile,
 } from '@quotering/core';
 import { createDatabase, createPool } from '@quotering/db';
-import { loadEnvFile } from './env';
 import { registerHandlers, registerSchedules } from './handlers';
 
 async function main(): Promise<void> {
@@ -33,9 +33,9 @@ async function main(): Promise<void> {
   const pool = createPool(config.DATABASE_URL, { max: 6, applicationName: 'quotering-worker' });
 
   await jobs.start();
-  const sender = createSender(config);
-  const ai = createAiProvider(config);
-  const integrations = createIntegrations(config);
+  const sender = createSender(config, { logger });
+  const ai = createAiProvider(config, { logger });
+  const integrations = createIntegrations(config, { logger });
   await registerHandlers({
     jobs,
     logger,
@@ -44,23 +44,23 @@ async function main(): Promise<void> {
     mailer: createMailer(config),
     whatsappEnabled: config.WHATSAPP_ENABLED,
     ai,
-    ...createCalendar(config),
-    ...createFileStorage(config),
+    ...createCalendar(config, { logger }),
+    ...createFileStorage(config, { logger }),
     crm: integrations.crm,
     integrationKey: integrations.credentialsKey,
     webOrigin: config.WEB_ORIGIN,
     apiUrl: publicApiUrl(config),
   });
-  logger.info({ provider: sender.provider }, 'Message sender ready');
-  logger.info({ provider: ai.name }, 'Assistant provider ready');
+  logger.info({ event: 'worker.sender_ready', provider: sender.provider }, 'Message sender ready');
+  logger.info({ event: 'worker.assistant_ready', provider: ai.name }, 'Assistant provider ready');
   await registerSchedules(jobs);
-  logger.info('Worker started');
+  logger.info({ event: 'worker.started' }, 'Worker started');
 
   let closing = false;
   const shutdown = async (signal: string) => {
     if (closing) return;
     closing = true;
-    logger.info({ signal }, 'Shutting down');
+    logger.info({ event: 'process.stopping', signal }, 'Shutting down');
     await jobs.stop();
     await pool.end();
     process.exit(0);
@@ -69,6 +69,8 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
 
+// No logger exists yet when the configuration is wrong, so this is the one place that prints.
+// A ConfigError names variables and never includes a value.
 main().catch((error: unknown) => {
   if (error instanceof ConfigError) {
     console.error(error.message);

@@ -145,7 +145,7 @@ export class JobQueue {
       max: options.max ?? 4,
     });
     this.boss.on('error', (error: unknown) => {
-      this.logger.error({ err: error }, 'Job queue error');
+      this.logger.error({ event: 'queue.error', err: error }, 'Job queue error');
     });
   }
 
@@ -204,10 +204,17 @@ export class JobQueue {
         for (const item of jobs) {
           const parsed = job.schema.safeParse(item.data);
           if (!parsed.success) {
-            this.logger.error({ job: job.name, jobId: item.id }, 'Job payload failed validation');
+            this.logger.error(
+              { event: 'job.invalid_payload', job: job.name, jobId: item.id },
+              'Job payload failed validation',
+            );
             throw new Error('Job payload failed validation');
           }
           const startedAt = Date.now();
+          this.logger.debug(
+            { event: 'job.started', job: job.name, jobId: item.id, attempt: item.retryCount },
+            'Job started',
+          );
           try {
             await handler(parsed.data, {
               id: item.id,
@@ -215,12 +222,24 @@ export class JobQueue {
               signal: item.signal,
             });
             this.logger.info(
-              { job: job.name, jobId: item.id, durationMs: Date.now() - startedAt },
+              {
+                event: 'job.completed',
+                job: job.name,
+                jobId: item.id,
+                durationMs: Date.now() - startedAt,
+              },
               'Job completed',
             );
           } catch (error) {
             this.logger.warn(
-              { job: job.name, jobId: item.id, attempt: item.retryCount, err: error },
+              {
+                event: 'job.attempt_failed',
+                job: job.name,
+                jobId: item.id,
+                attempt: item.retryCount,
+                durationMs: Date.now() - startedAt,
+                err: error,
+              },
               'Job attempt failed',
             );
             throw error;

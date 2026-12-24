@@ -128,7 +128,7 @@ The code is one repository with three running programs that all use the same bus
 | `packages/shared` | Rules and data shapes used by both server and screens: prices, metrics, schedules    | `pricing.ts`, `analytics.ts`                                 |
 | `packages/ui`     | Reusable screen parts: buttons, fields, tables, alerts                               | `components/*.tsx`                                           |
 | `scripts`         | Database setup and migration, backup, restore check, load test                       | `restore-check.ts`                                           |
-| `docs`            | Architecture, decisions, phase log, guides                                           | `PHASE_LOG.md`                                               |
+| `docs`            | Architecture, decisions, phase log, guides                                           | `history/PHASE_LOG.md`                                       |
 
 **The tools used:** TypeScript everywhere; React for screens; Fastify for the API; PostgreSQL 17 with Drizzle for the database; pg-boss for the job queue (inside PostgreSQL, so no extra server); Zod to check every input; Vitest for tests. Each choice and why is in `docs/adr`.
 
@@ -161,13 +161,13 @@ The product was built one phase at a time, each phase on its own git branch stac
 2. Every API route declares who may call it; the server refuses to start if one does not.
 3. Every outside service (Twilio, Stripe, Jobber, Google, the AI model) is reached through an adapter with a stand-in, so everything can be tested without credentials, and nothing real is called without explicit settings.
 4. No invented numbers on screen: a figure with no data shows "no data", never a zero.
-5. A phase is done only when `npm run check` passes: formatting, lint, type checks, all tests and all builds. Results, decisions and limitations go into `docs/PHASE_LOG.md`; feature status into `docs/FEATURE_TRACEABILITY.md`.
+5. A phase is done only when `npm run check` passes: formatting, lint, type checks, all tests and all builds. Results, decisions and limitations go into `docs/history/PHASE_LOG.md`; feature status into `docs/FEATURE_TRACEABILITY.md`.
 
 ### How it was checked
 
 - **Automated tests** at four levels: pure rules (prices, metrics, schedules), database isolation, the API against a real test database, and the web pages in a simulated browser with an accessibility checker.
 - **Real runs** where possible: a load test on the production build, and a backup restored into a fresh database.
-- **An audit** after Phase 12: four reviewers read the whole codebase independently; every finding was checked against the code, fixed with a test or documented. The full list is in `docs/AUDIT_2026-12-18.md`.
+- **An audit** after Phase 12: four reviewers read the whole codebase independently; every finding was checked against the code, fixed with a test or documented. The full list is in `docs/history/AUDIT_2026-12-18.md`.
 
 ## 7. Safety, privacy and compliance
 
@@ -228,5 +228,5 @@ The code is ready for review; launching needs hosting, real accounts and some le
 | Idempotency              | Doing something twice has the same effect as once, so retries never duplicate a lead, message or payment                                           |
 | Monorepo                 | One repository holding several apps and packages that share code                                                                                   |
 | ADR                      | Architecture decision record: a short document explaining one decision and why                                                                     |
-| Phase log                | `docs/PHASE_LOG.md`, the record of what each phase delivered, decided and checked                                                                  |
+| Phase log                | `docs/history/PHASE_LOG.md`, the record of what each phase delivered, decided and checked                                                          |
 | TOTP                     | The six-digit codes from an authenticator app used for two-step sign-in                                                                            |

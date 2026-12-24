@@ -27,6 +27,7 @@ import {
   parseCredentialsKey,
   type CalendarProvider,
   type SchedulingDeps,
+  tracedFetch,
 } from '@quotering/core';
 import { newId, type Database } from '@quotering/db';
 import Fastify, {
@@ -134,6 +135,9 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     routerOptions: { ignoreTrailingSlash: true },
   }).withTypeProvider<ZodTypeProvider>();
 
+  // Each vendor adapter logs its calls through the process logger: see tracedFetch.
+  const adapters = { logger: deps.logger };
+
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('deps', deps);
@@ -149,12 +153,12 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   app.decorate('messaging', {
     db: deps.db,
     jobs: deps.enqueuer ?? deps.jobs,
-    sender: deps.sender ?? createSender(config),
+    sender: deps.sender ?? createSender(config, adapters),
     whatsappEnabled: config.WHATSAPP_ENABLED,
     ...(deps.now ? { now: deps.now } : {}),
   });
 
-  const configured = createCalendar(config);
+  const configured = createCalendar(config, adapters);
   app.decorate('scheduling', {
     ...app.messaging,
     calendar: deps.calendar === undefined ? configured.calendar : deps.calendar,
@@ -167,22 +171,22 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   });
 
   app.decorate('pricing', { ...app.messaging, webOrigin: config.WEB_ORIGIN });
-  const files = createFileStorage(config);
+  const files = createFileStorage(config, adapters);
   app.decorate('evidence', {
     ...app.messaging,
     storage: deps.storage ?? files.storage,
     fileKey: files.fileKey,
-    ai: deps.ai ?? createAiProvider(config),
+    ai: deps.ai ?? createAiProvider(config, adapters),
     webOrigin: config.WEB_ORIGIN,
     apiUrl: publicApiUrl(config),
   });
 
-  const integrations = createIntegrations(config);
+  const integrations = createIntegrations(config, adapters);
   app.decorate('integrations', {
     ...app.messaging,
     crm: deps.crm === undefined ? integrations.crm : deps.crm,
     credentialsKey: integrations.credentialsKey,
-    ...(deps.webhookFetch ? { webhookFetch: deps.webhookFetch } : {}),
+    webhookFetch: deps.webhookFetch ?? tracedFetch(deps.logger, 'webhook'),
     ...(deps.lookupHost ? { lookupHost: deps.lookupHost } : {}),
   });
 
@@ -191,7 +195,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
     credentialsKey: integrations.credentialsKey,
     webOrigin: config.WEB_ORIGIN,
     apiUrl: publicApiUrl(config),
-    ...(deps.stripeFetch ? { stripeFetch: deps.stripeFetch } : {}),
+    stripeFetch: deps.stripeFetch ?? tracedFetch(deps.logger, 'stripe'),
   });
   app.decorate('reviews', { ...app.messaging, webOrigin: config.WEB_ORIGIN });
 

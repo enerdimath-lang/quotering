@@ -14,6 +14,8 @@ export interface AnthropicProviderOptions {
   model: string;
   /** Replaceable in tests. */
   client?: Pick<Anthropic, 'beta'>;
+  /** Carries the SDK's requests. Used to log each call; the SDK's own when absent. */
+  fetch?: typeof fetch;
 }
 
 type UserContent = string | Anthropic.Beta.BetaContentBlockParam[];
@@ -25,7 +27,14 @@ type UserContent = string | Anthropic.Beta.BetaContentBlockParam[];
  */
 export function createAnthropicProvider(options: AnthropicProviderOptions): AiProvider {
   const client =
-    options.client ?? new Anthropic({ apiKey: options.apiKey, timeout: 45_000, maxRetries: 1 });
+    options.client ??
+    new Anthropic({
+      apiKey: options.apiKey,
+      // A customer is waiting for the reply. One retry, then the job queue backs off and retries.
+      timeout: 45_000,
+      maxRetries: 1,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
 
   async function run(input: {
     schema: z.ZodType;
