@@ -47,6 +47,8 @@ its integrations and re-enrols two-step sign-in.
    finish if any tenant-owned table lacks row-level security.
 4. Start the new worker, then the new API processes; stop the old ones once `/readyz` answers 200 on the new.
 5. Publish the new web build.
+6. Run `npm run test:smoke -- https://<the API address>`. It reads and is refused, and changes nothing, so it is safe
+   against production. Every line must say ok.
 
 Migrations are written to work with the previous version still running (new columns have defaults, nothing is
 renamed in place), so step 3 can run before step 4.
@@ -134,6 +136,42 @@ its real owner can add it. There is no notification yet: check the page when a b
 
 Calls can be forwarded only to an ordinary phone in the same country as the business number, because the platform pays for
 the forwarded call.
+
+## Keeping it alive
+
+Nothing here is urgent on any one day, and all of it is what stops a working system from quietly becoming
+unmaintainable. Put the dates in a calendar.
+
+| When                   | What                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Weekly (automatic)     | CI runs on a schedule, so a break caused by the outside world is seen within a week, not at the next change. Dependabot opens grouped update requests; merge them when CI passes.              |
+| Monthly                | `npm audit --omit=dev`. Read the restore-check result. Look at the dead-letter counts in the platform console.                                                                                 |
+| Every 6 months         | Check the model in `AI_MODEL` against the provider's retirement dates and move before the date. Check Twilio, Stripe, Google and Jobber change logs for the API versions in the adapter files. |
+| Yearly                 | Rotate `METRICS_TOKEN`, SMTP and S3 credentials and the Twilio auth token. Re-run the load test. Re-read [SECURITY_REVIEW.md](SECURITY_REVIEW.md).                                             |
+| Every Node.js LTS      | See below.                                                                                                                                                                                     |
+| Every PostgreSQL major | A major version is supported for five years. Upgrade the test database first, run `npm test`, then production by dump and restore or `pg_upgrade`.                                             |
+
+### Moving to a new Node.js release
+
+The project runs on Node.js 22, which stops receiving fixes in April 2027. A new long-term-support release appears
+every October in even years; move within its first year. The version is written in five places, and all must agree:
+
+1. `.nvmrc` (read by CI and by version managers)
+2. `engines.node` in `package.json` (with `.npmrc`, a wrong version refuses to install)
+3. `target` in `apps/api/tsup.config.ts` and `apps/worker/tsup.config.ts`
+4. `@types/node` in `package.json`
+5. the "Requirements" line in `README.md`
+
+Then `npm install`, `npm run check`, deploy to a test environment and run the smoke test. The one native dependency
+is `@node-rs/argon2` (password hashing); it ships prebuilt binaries per platform, so confirm the new version installs
+on the production operating system before the day.
+
+### What would force a larger change
+
+- More than one API process: rate limits need a shared store first ([BACKLOG.md](BACKLOG.md)).
+- Sustained hundreds of jobs per second: revisit the queue ([ADR-0006](adr/0006-postgres-job-queue.md)).
+- Reports slowing down: figures are computed on request from at most 50,000 rows per kind.
+- A second product: split the home-services folders of `packages/core` into their own package ([DECISIONS.md](DECISIONS.md)).
 
 ## Retention
 

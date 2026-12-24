@@ -4,6 +4,7 @@ export * from './jobRegistry';
 export * from './jobs';
 export * from './logger';
 export * from './redact';
+export * from './vendorFetch';
 export * from './identity/index';
 export * from './setup/index';
 export * from './leads/index';

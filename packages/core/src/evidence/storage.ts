@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import type { AppConfig } from '../config';
+import { tracedFetch, type AdapterOptions } from '../vendorFetch';
 
 /**
  * Where uploaded files are kept. Files are private: nothing here hands out an address a browser
@@ -246,7 +247,10 @@ export function createS3Storage(options: S3Options): FileStorage {
 }
 
 /** The storage the configuration asks for, and the key that signs links to files. */
-export function createFileStorage(config: AppConfig): { storage: FileStorage; fileKey: Buffer } {
+export function createFileStorage(
+  config: AppConfig,
+  options: AdapterOptions = {},
+): { storage: FileStorage; fileKey: Buffer } {
   // Without a configured key, links stop working when the process restarts. Production must set one.
   const fileKey = config.FILE_URL_SIGNING_KEY
     ? Buffer.from(config.FILE_URL_SIGNING_KEY, 'base64')
@@ -265,6 +269,7 @@ export function createFileStorage(config: AppConfig): { storage: FileStorage; fi
         bucket: config.S3_BUCKET,
         accessKeyId: config.S3_ACCESS_KEY_ID,
         secretAccessKey: config.S3_SECRET_ACCESS_KEY,
+        ...(options.logger ? { fetch: tracedFetch(options.logger, 's3') } : {}),
       }),
       fileKey,
     };

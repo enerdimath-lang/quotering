@@ -7,7 +7,7 @@ were given in the brief. Status as of 2026-12-18.
 
 | Item                                                                 | Status | Evidence                                                              |
 | -------------------------------------------------------------------- | ------ | --------------------------------------------------------------------- |
-| `npm run check` passes (format, lint, types, all tests, builds)      | Done   | Phase 12 entry in PHASE_LOG.md                                        |
+| `npm run check` passes (format, lint, types, all tests, builds)      | Done   | Phase 12 entry in history/PHASE_LOG.md                                |
 | Tenant isolation on every tenant-owned table                         | Done   | Database isolation tests; migration guard                             |
 | A feature disabled by plan is unavailable in the API and the screens | Done   | `apps/api/test/hardening.test.ts`, `apps/web/test/hardening.test.tsx` |
 | Removing a customer's data removes personal data and files           | Done   | `apps/api/test/hardening.test.ts`                                     |

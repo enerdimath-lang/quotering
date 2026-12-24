@@ -1,0 +1,16 @@
+# Keeps dependencies moving in small, reviewable steps. Minor and patch updates arrive as one
+# request a week; a major version arrives on its own so it can be read and tested alone.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const postgresUrl = z
@@ -14,6 +16,20 @@ const csv = z
       .map((part) => part.trim())
       .filter(Boolean),
   );
+
+/**
+ * Loads the repository's `.env` for local development, whether the process was started from the
+ * repository root or from its own folder. In production the environment is provided by the
+ * platform and no file exists, so this does nothing. Existing variables are not overridden.
+ */
+export function loadEnvFile(): void {
+  for (const candidate of [resolve(process.cwd(), '.env'), resolve(process.cwd(), '../../.env')]) {
+    if (existsSync(candidate)) {
+      process.loadEnvFile(candidate);
+      return;
+    }
+  }
+}
 
 /** Every environment variable the API and worker read. Nothing else may read `process.env`. */
 export const configSchema = z.object({

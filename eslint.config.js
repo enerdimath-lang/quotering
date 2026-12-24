@@ -6,20 +6,13 @@ import tseslint from 'typescript-eslint';
 /**
  * Import boundaries (docs/ARCHITECTURE.md, "Dependency rule"):
  *  - shared imports nothing from the workspace
- *  - core packages never import a vertical, an adapter or an app
- *  - nothing imports an app
+ *  - packages never import an app
+ *  - browser code imports only shared and ui
  */
 const restrict = (patterns, message) => ({
   'no-restricted-imports': ['error', { patterns: [{ group: patterns, message }] }],
 });
 
-const VERTICALS = ['@quotering/home-services', '@quotering/home-services/*'];
-const ADAPTERS = [
-  '@quotering/channels',
-  '@quotering/channels/*',
-  '@quotering/integrations',
-  '@quotering/integrations/*',
-];
 const APPS = [
   '@quotering/api',
   '@quotering/api/*',
@@ -72,22 +65,8 @@ export default tseslint.config(
     ),
   },
   {
-    files: ['packages/{db,core,ui,messaging,ai}/**/*.{ts,tsx}'],
-    rules: restrict(
-      [...VERTICALS, ...ADAPTERS, ...APPS],
-      'Core packages must not import verticals, adapters or apps. Define an interface and let the app wire it.',
-    ),
-  },
-  {
-    files: ['packages/home-services/**/*.{ts,tsx}'],
-    rules: restrict(
-      [...ADAPTERS, ...APPS],
-      'The vertical depends on core interfaces, not on adapters or apps.',
-    ),
-  },
-  {
-    files: ['packages/{channels,integrations}/**/*.{ts,tsx}'],
-    rules: restrict([...VERTICALS, ...APPS], 'Adapters must not import verticals or apps.'),
+    files: ['packages/{db,core,ui}/**/*.{ts,tsx}'],
+    rules: restrict(APPS, 'Packages must not import apps. Let the app wire it.'),
   },
   {
     files: ['apps/web/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}'],
@@ -101,7 +80,6 @@ export default tseslint.config(
           '@quotering/db/*',
           '@quotering/core',
           '@quotering/core/*',
-          ...ADAPTERS,
           '@quotering/api',
           '@quotering/worker',
         ],

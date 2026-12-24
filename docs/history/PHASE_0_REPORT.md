@@ -36,7 +36,7 @@ Its own documentation lists open defects that matter for a product handling cust
 
 ## 3. Decision: new monorepo, the earlier platform as reference only
 
-QuoteRing is built as a new codebase in this folder ([ADR-0001](adr/0001-standalone-monorepo.md)). Reasons:
+QuoteRing is built as a new codebase in this folder ([ADR-0001](../adr/0001-standalone-monorepo.md)). Reasons:
 
 1. Tenant isolation, idempotent webhooks, deterministic versioned pricing and consent records need real constraints,
    foreign keys and transactions. Dynamic tables without working transactions cannot give those.
@@ -68,8 +68,8 @@ own docs, so they must never be added to this repository.
 | No approved Claude Design output was provided | UI is built from the design brief, not from approved screens              | A token-based design system is built in Phase 1 so screens can be restyled without rewrites. Listed as an open decision. |
 | First country and trade are not chosen        | Messaging rules differ by country                                         | Country rules are configuration (`packages/core` compliance profiles). Nothing is enabled for production by default.     |
 | No Twilio, AI, Google or Stripe credentials   | Live calls cannot be verified here                                        | Mock adapters plus contract tests. Real adapters are written against official SDKs and are off until configured.         |
-| Docker not running, no Redis                  | Redis-based queues cannot run locally                                     | Postgres-backed queue ([ADR-0006](adr/0006-postgres-job-queue.md)).                                                      |
-| corepack 0.34 cannot start pnpm 12            | pnpm is unavailable on this machine                                       | npm workspaces ([ADR-0002](adr/0002-stack.md)).                                                                          |
+| Docker not running, no Redis                  | Redis-based queues cannot run locally                                     | Postgres-backed queue ([ADR-0006](../adr/0006-postgres-job-queue.md)).                                                   |
+| corepack 0.34 cannot start pnpm 12            | pnpm is unavailable on this machine                                       | npm workspaces ([ADR-0002](../adr/0002-stack.md)).                                                                       |
 | Legal review                                  | Consent, quiet hours and A2P rules need a professional review per country | Recorded in `docs/COMPLIANCE_NOTES.md` from Phase 5. The software does not claim compliance.                             |
 | Size of the build                             | 12 phases                                                                 | Each phase has its own branch, tests and commit.                                                                         |
 
@@ -90,12 +90,12 @@ The password in the reference platform's `.env.example` belongs to the local `po
 2. **First market and trade**: needed before any production messaging is switched on.
 3. **Hosting**: target cloud for staging and production (affects the Phase 12 deployment guide only).
 4. **First CRM integration**: Jobber is assumed in Phase 10 unless told otherwise.
-5. **Branch policy**: phases are stacked on feature branches and `main` is not moved without approval (see [ADR-0008](adr/0008-git-and-phases.md)).
+5. **Branch policy**: phases are stacked on feature branches and `main` is not moved without approval (see [ADR-0008](../adr/0008-git-and-phases.md)).
 
 ## 7. Where the rest of Phase 0 lives
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): structure, domain model, tenant isolation, API and webhook conventions, AI, security.
-- [adr/](adr/): eight decision records.
+- [ARCHITECTURE.md](../ARCHITECTURE.md): structure, domain model, tenant isolation, API and webhook conventions, AI, security.
+- [adr/](../adr/): eight decision records.
 - [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md): phase scope, acceptance criteria, commit plan.
-- [FEATURE_TRACEABILITY.md](FEATURE_TRACEABILITY.md): every feature ID mapped to a phase.
+- [FEATURE_TRACEABILITY.md](../FEATURE_TRACEABILITY.md): every feature ID mapped to a phase.
 - [PHASE_LOG.md](PHASE_LOG.md): result of each phase.
