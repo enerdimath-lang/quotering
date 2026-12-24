@@ -10,12 +10,12 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.19.0",
+    "@anthropic-ai/sdk": "^1.23.0",
     "@node-rs/argon2": "^2.2.2",
     "@quotering/db": "*",
     "@quotering/shared": "*",
-    "nodemailer": "^10.6.5",
-    "pg-boss": "^12.41.0",
+    "nodemailer": "^10.6.8",
+    "pg-boss": "^12.43.0",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
