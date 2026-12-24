@@ -200,6 +200,11 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
   app.decorate('reviews', { ...app.messaging, webOrigin: config.WEB_ORIGIN });
 
   registerErrorHandling(app);
+  // The id on every log line of a request, handed back so a person reporting a problem can quote
+  // it. Always our own: an id supplied by the caller is never adopted.
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+  });
   const metrics = new MetricsRegistry();
   registerMetrics(app, metrics);
 
@@ -221,6 +226,7 @@ export async function buildApp(deps: AppDependencies): Promise<App> {
       'x-link-token',
       'x-file-name',
     ],
+    exposedHeaders: ['x-request-id'],
     maxAge: 600,
   });
 

@@ -137,6 +137,7 @@ export const quotes = pgTable(
       .on(t.tokenHash)
       .where(sql`${t.tokenHash} is not null`),
     index('quotes_lead_idx').on(t.tenantId, t.leadId),
+    index('quotes_contact_idx').on(t.tenantId, t.contactId),
     index('quotes_status_idx').on(t.tenantId, t.status, t.updatedAt),
     foreignKey({
       name: 'quotes_lead_fk',

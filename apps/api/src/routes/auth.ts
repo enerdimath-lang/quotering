@@ -139,7 +139,10 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       config: { access: access.user, ...strict },
       schema: { body: mfaEnableRequestSchema, response: { 200: mfaEnableResponseSchema } },
     },
-    async (request) => enableMfa(identity, requireSession(request).user, request.body.code),
+    async (request) => {
+      const session = requireSession(request);
+      return enableMfa(identity, session.user, request.body.code, session.sessionId);
+    },
   );
   app.post(
     '/mfa/disable',

@@ -14,6 +14,33 @@ run locally, the result is stated.
 | Database | PostgreSQL 17                   | The only stateful service. Holds data, sessions and the job queue (`pgboss` schema).                  |
 | Files    | a folder, or an S3 bucket       | Photos and videos. Use S3 (`FILE_STORAGE=s3`) when more than one API process runs.                    |
 
+## Headers for the web app
+
+The web app is static files, so its security headers come from whatever serves them, not from the API. Set these
+on the static host or CDN for every response:
+
+```
+Content-Security-Policy: default-src 'self'; connect-src 'self' https://<the API host>; img-src 'self' data: blob: https://<the API host>; media-src 'self' blob: https://<the API host>; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+```
+
+Leave out `https://<the API host>` when the API is served from the same origin. `frame-ancestors` stops another site
+putting the app in a frame; it cannot be set from inside the page, only as a header. This policy has not been run
+against a deployment: load every screen once with the browser console open and widen it only where a line is
+refused. Do not publish the `*.map` files beside the build unless the source may be public.
+
+The API also answers every request with `X-Request-Id`. It is the `reqId` on that request's log lines and the
+`requestId` in an error, so a person reporting a problem can quote it.
+
+## Container image
+
+`Dockerfile` builds one image for the API and the worker (`node apps/worker/dist/main.js` as the command for the
+worker, with the health check switched off, since the worker has no port). It was written without being built: build
+it, start it, and run the smoke test against it before using it. Migrations are run from CI or a checkout, not from
+the image.
+
 ## Configuration
 
 Every setting is in `.env.example`, with what it does. The process refuses to start with a missing or malformed

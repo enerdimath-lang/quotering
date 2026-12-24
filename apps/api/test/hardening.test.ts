@@ -35,7 +35,10 @@ beforeEach(() => {
   t.pendingJobs.length = 0;
 });
 
-let counter = Math.floor(Math.random() * 700000);
+// Business numbers are unique across the whole database, and the test database keeps its rows
+// between runs. Earlier runs started at a random place below 700,000, so this starts above it,
+// from the clock: two runs would have to start 290,000 seconds apart to overlap.
+let counter = 700000 + (Math.floor(Date.now() / 1000) % 290000);
 const newPhone = () => `+1212${String(5000000 + (counter += 1)).padStart(7, '0')}`;
 const api = (actor: Actor) => `/api/v1/t/${actor.tenantId}`;
 const get = (owner: Actor, path: string, as: Actor = owner) =>
@@ -418,6 +421,19 @@ describe('two-step sign-in', () => {
     call(t, 'POST', '/api/v1/auth/login', {
       body: { email: actor.email, password: STRONG_PASSWORD },
     });
+
+  it('ends every other session of the person when it is turned on', async () => {
+    const actor = await signUp(t);
+    // A second device, signed in with the password alone before the second step existed.
+    const other = sessionCookie(await login(actor));
+    const me = (cookie: string) => call(t, 'GET', '/api/v1/auth/me', { cookie });
+    expect((await me(other)).statusCode).toBe(200);
+
+    await enable(actor);
+
+    expect((await me(other)).statusCode).toBe(401);
+    expect((await me(actor.cookie)).statusCode).toBe(200);
+  });
 
   it('needs a code after the password, and a code works once', async () => {
     const actor = await signUp(t);

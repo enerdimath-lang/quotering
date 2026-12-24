@@ -51,6 +51,49 @@ export function redactString(value: string): string {
   return value.replace(EMAIL, '[email]').replace(PHONE, '[phone]');
 }
 
+const FAILED_QUERY = 'Failed query: ';
+
+const isFailedQuery = (error: Error): boolean =>
+  error.message.startsWith(FAILED_QUERY) || 'params' in error;
+
+/**
+ * The database layer reports a failed statement as "Failed query: <sql>" followed by every value
+ * bound to it: names, message text, password hashes. The statement is safe to keep, because it
+ * holds placeholders only. The values are not, and no pattern could mask them reliably.
+ */
+function safeErrorText(error: Error): { message: string; stack?: string } {
+  if (!isFailedQuery(error)) {
+    return {
+      message: redactString(error.message),
+      ...(error.stack ? { stack: redactString(error.stack) } : {}),
+    };
+  }
+  const query = (error as { query?: unknown }).query;
+  const statement =
+    typeof query === 'string'
+      ? query
+      : (error.message.slice(FAILED_QUERY.length).split('\nparams:')[0] ?? '');
+  const message = `${FAILED_QUERY}${statement}`;
+  // The stack repeats the message, values included, before its frames. Only the frames are kept.
+  const frames = (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+  return {
+    message,
+    ...(frames.length > 0 ? { stack: [`${error.name}: ${message}`, ...frames].join('\n') } : {}),
+  };
+}
+
+/**
+ * The same error, safe to hand to something that stores it, as the job queue does with a failed
+ * job. A failed statement loses the values that were bound to it and keeps its cause, which
+ * carries the database's own code. Any other error is returned as it is.
+ */
+export function withoutBoundValues(error: unknown): unknown {
+  if (!(error instanceof Error) || !isFailedQuery(error)) return error;
+  const safe = new Error(safeErrorText(error).message, { cause: error.cause });
+  safe.name = error.name;
+  return safe;
+}
+
 export function redact(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return redactString(value);
   if (value === null || typeof value !== 'object') return value;
@@ -61,8 +104,7 @@ export function redact(value: unknown, depth = 0): unknown {
     const error = value as Error & { code?: unknown; cause?: unknown };
     return {
       type: error.name,
-      message: redactString(error.message),
-      ...(error.stack ? { stack: redactString(error.stack) } : {}),
+      ...safeErrorText(error),
       ...(error.code !== undefined ? { code: error.code } : {}),
       ...(error.cause !== undefined ? { cause: redact(error.cause, depth + 1) } : {}),
     };

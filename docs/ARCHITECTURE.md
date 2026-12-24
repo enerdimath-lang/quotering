@@ -297,6 +297,9 @@ production messaging is enabled; see `docs/COMPLIANCE_NOTES.md`.
 - Navigation is built from one definition filtered by role, plan, feature flag and industry template.
 - Three surfaces in one app: `/app/...` (contractor workspace), `/platform/...` (platform admin), `/r/:slug` (public
   request page, mobile first).
+- `/demo` is a sandbox anyone can open without an account (`apps/web/src/pages/demo`). It replays one missed call with
+  sample data, calls no API and stores nothing. Only the quote arithmetic is live, done by `quoteTotals`; the texts are
+  previews and the photo reading is a prepared sample held to `imageAnalysisSchema` by a test.
 
 ## 12. Logging
 

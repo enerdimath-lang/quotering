@@ -56,10 +56,16 @@ async function main(): Promise<void> {
   await registerSchedules(jobs);
   logger.info({ event: 'worker.started' }, 'Worker started');
 
+  // A stuck request or transaction must not hold a deploy: after this the process leaves anyway.
+  const SHUTDOWN_DEADLINE_MS = 25_000;
   let closing = false;
   const shutdown = async (signal: string) => {
     if (closing) return;
     closing = true;
+    setTimeout(() => {
+      logger.error({ event: 'process.stop_forced', signal }, 'Shutdown took too long');
+      process.exit(1);
+    }, SHUTDOWN_DEADLINE_MS).unref();
     logger.info({ event: 'process.stopping', signal }, 'Shutting down');
     await jobs.stop();
     await pool.end();
@@ -67,6 +73,16 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  // A failure nobody caught leaves the process in an unknown state. Say so in the log, as a line
+  // a log store can read, and leave so the supervisor starts a clean one.
+  process.on('unhandledRejection', (reason) => {
+    logger.fatal({ event: 'process.unhandled_rejection', err: reason }, 'Unhandled rejection');
+    process.exit(1);
+  });
+  process.on('uncaughtException', (error) => {
+    logger.fatal({ event: 'process.uncaught_exception', err: error }, 'Uncaught exception');
+    process.exit(1);
+  });
 }
 
 // No logger exists yet when the configuration is wrong, so this is the one place that prints.

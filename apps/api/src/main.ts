@@ -19,10 +19,16 @@ async function main(): Promise<void> {
 
   const app = await buildApp({ config, logger, pool, db, jobs });
 
+  // A stuck request or transaction must not hold a deploy: after this the process leaves anyway.
+  const SHUTDOWN_DEADLINE_MS = 25_000;
   let closing = false;
   const shutdown = async (signal: string) => {
     if (closing) return;
     closing = true;
+    setTimeout(() => {
+      logger.error({ event: 'process.stop_forced', signal }, 'Shutdown took too long');
+      process.exit(1);
+    }, SHUTDOWN_DEADLINE_MS).unref();
     logger.info({ event: 'process.stopping', signal }, 'Shutting down');
     await app.close();
     await jobs.stop();
@@ -31,6 +37,16 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  // A failure nobody caught leaves the process in an unknown state. Say so in the log, as a line
+  // a log store can read, and leave so the supervisor starts a clean one.
+  process.on('unhandledRejection', (reason) => {
+    logger.fatal({ event: 'process.unhandled_rejection', err: reason }, 'Unhandled rejection');
+    process.exit(1);
+  });
+  process.on('uncaughtException', (error) => {
+    logger.fatal({ event: 'process.uncaught_exception', err: error }, 'Uncaught exception');
+    process.exit(1);
+  });
 
   // The API still starts if the queue is unavailable; /readyz reports it as not ready.
   await jobs

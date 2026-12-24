@@ -1,6 +1,6 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { createLogger, redact, redactString, REDACTED } from '../src/index';
+import { createLogger, redact, redactString, REDACTED, withoutBoundValues } from '../src/index';
 
 function capture() {
   const lines: string[] = [];
@@ -92,6 +92,46 @@ describe('createLogger', () => {
     const line = last() as { err: { message: string; stack: string } };
     expect(line.err.message).toBe('Delivery to [phone] failed');
     expect(line.err.stack).not.toContain('4155550123');
+  });
+
+  it('keeps a failed statement and drops the values that were bound to it', () => {
+    const { destination, last, lines } = capture();
+    const logger = createLogger({ name: 'test', destination });
+    // Shaped as the database layer reports a failed statement.
+    const statement = 'insert into "users" ("name", "password_hash") values ($1, $2)';
+    const values = [
+      'Dana Whitfield',
+      '$argon2id$v=19$m=19456$c2FsdA$aGFzaA',
+      'Water is coming\nthrough the ceiling',
+    ];
+    const cause = Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    const failure = Object.assign(
+      new Error(`Failed query: ${statement}\nparams: ${values.join(',')}`, { cause }),
+      {
+        query: statement,
+        params: values,
+      },
+    );
+
+    logger.error({ err: failure }, 'Unhandled error');
+
+    const logged = last().err as { message: string; stack: string };
+    // The logger adds the cause's own message after it.
+    expect(logged.message.startsWith(`Failed query: ${statement}`)).toBe(true);
+    expect(logged.message).not.toContain('params');
+    expect(logged.stack).toContain('    at ');
+    // The database's own reason survives: it is what tells a deadlock from a broken connection.
+    expect(lines.join('')).toContain('deadlock detected');
+    for (const value of ['Dana', 'argon2id', 'ceiling']) {
+      expect(lines.join('')).not.toContain(value);
+    }
+
+    // What the job queue stores for a failed job is cleaned the same way.
+    const stored = withoutBoundValues(failure) as Error;
+    expect(stored.message).toBe(`Failed query: ${statement}`);
+    expect(stored.cause).toBe(cause);
+    const ordinary = new Error('Something else');
+    expect(withoutBoundValues(ordinary)).toBe(ordinary);
   });
 
   it('logs only the path of a request, never its query string', () => {

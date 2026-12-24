@@ -168,6 +168,8 @@ function Connection({ connection }: { connection: IntegrationConnection }) {
           </>
         )}
         {connect.isError ? <Alert tone="danger">{errorMessage(connect.error)}</Alert> : null}
+        {disconnect.isError ? <Alert tone="danger">{errorMessage(disconnect.error)}</Alert> : null}
+        {retry.isError ? <Alert tone="danger">{errorMessage(retry.error)}</Alert> : null}
 
         <Table caption={`What is sent to ${label}`} columns={['From QuoteRing', `To ${label}`]}>
           {FIELD_MAPPINGS[connection.provider].map((row) => (
@@ -249,31 +251,38 @@ function Deliveries({ endpointId }: { endpointId: string }) {
   if (deliveries.isError) return <p className="qr-muted">Notifications could not be loaded.</p>;
   if (deliveries.data.items.length === 0) return <p className="qr-muted">Nothing sent yet.</p>;
   return (
-    <Table caption="Recent notifications" columns={['Event', 'Status', 'Attempts', 'Answer', '']}>
-      {deliveries.data.items.map((delivery) => (
-        <tr key={delivery.id}>
-          <td>{WEBHOOK_EVENT_LABELS[delivery.event]}</td>
-          <td>
-            {delivery.status === 'delivered'
-              ? 'Delivered'
-              : delivery.status === 'failed'
-                ? 'Failed'
-                : 'Waiting'}
-          </td>
-          <td>{delivery.attempts}</td>
-          <td>
-            {delivery.lastError ?? (delivery.responseStatus ? `${delivery.responseStatus}` : '')}
-          </td>
-          <td>
-            {can(membership, 'integrations:manage') && delivery.status === 'failed' ? (
-              <Button size="sm" onClick={() => retry.mutate(delivery.id)}>
-                Send again
-              </Button>
-            ) : null}
-          </td>
-        </tr>
-      ))}
-    </Table>
+    <>
+      {retry.isError ? <Alert tone="danger">{errorMessage(retry.error)}</Alert> : null}
+      <Table caption="Recent notifications" columns={['Event', 'Status', 'Attempts', 'Answer', '']}>
+        {deliveries.data.items.map((delivery) => (
+          <tr key={delivery.id}>
+            <td>{WEBHOOK_EVENT_LABELS[delivery.event]}</td>
+            <td>
+              {delivery.status === 'delivered'
+                ? 'Delivered'
+                : delivery.status === 'failed'
+                  ? 'Failed'
+                  : 'Waiting'}
+            </td>
+            <td>{delivery.attempts}</td>
+            <td>
+              {delivery.lastError ?? (delivery.responseStatus ? `${delivery.responseStatus}` : '')}
+            </td>
+            <td>
+              {can(membership, 'integrations:manage') && delivery.status === 'failed' ? (
+                <Button
+                  size="sm"
+                  loading={retry.isPending && retry.variables === delivery.id}
+                  onClick={() => retry.mutate(delivery.id)}
+                >
+                  Send again
+                </Button>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </>
   );
 }
 
@@ -318,6 +327,7 @@ function Webhooks() {
           secret.
         </p>
         {secret ? <OneTimeSecret title="Signing secret" value={secret} /> : null}
+        {remove.isError ? <Alert tone="danger">{errorMessage(remove.error)}</Alert> : null}
         {endpoints.isPending ? (
           <LoadingState label="Loading addresses" />
         ) : endpoints.isError ? (
@@ -347,6 +357,7 @@ function Webhooks() {
                       question="Remove this address? Nothing more will be sent to it."
                       confirmLabel="Remove"
                       variant="danger"
+                      loading={remove.isPending && remove.variables === endpoint.id}
                       onConfirm={() => remove.mutate(endpoint.id)}
                     >
                       Remove
@@ -443,6 +454,7 @@ function ApiKeys() {
           the <code>Authorization: Bearer</code> header. Keep keys on a server, never in a web page.
         </p>
         {secret ? <OneTimeSecret title="New key" value={secret} /> : null}
+        {revoke.isError ? <Alert tone="danger">{errorMessage(revoke.error)}</Alert> : null}
         {keys.isPending ? (
           <LoadingState label="Loading keys" />
         ) : keys.isError ? (
@@ -468,6 +480,7 @@ function ApiKeys() {
                       question={`Revoke ${apiKey.name}? Systems using it stop working at once.`}
                       confirmLabel="Revoke"
                       variant="danger"
+                      loading={revoke.isPending && revoke.variables === apiKey.id}
                       onConfirm={() => revoke.mutate(apiKey.id)}
                     >
                       Revoke

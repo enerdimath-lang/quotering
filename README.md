@@ -21,6 +21,9 @@ npm run dev               # API on :4000, worker, web app on http://localhost:51
 `DATABASE_ADMIN_URL` is a privileged role and is used only by the `db:` commands. The running application connects as
 `quotering_app`, which is not a superuser, so row-level security applies to it.
 
+To see the product without an account, open `http://localhost:5173/demo`: a sandbox that replays one missed call with
+sample data and calls no API.
+
 With the defaults nothing leaves your machine: text messages and the assistant are mocks (`CHANNEL_PROVIDER=mock`,
 `AI_PROVIDER=mock`) and email is written to `storage/dev-mail`. Every setting is explained in `.env.example`.
 
@@ -74,6 +77,7 @@ anything. The full procedure, rollback, backups and the runbook are in [docs/OPE
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)                         | Jobber, Stripe, webhooks and the public API                       |
 | [docs/COMPLIANCE_NOTES.md](docs/COMPLIANCE_NOTES.md)                 | What is enforced before a message is sent, and payments           |
 | [docs/METRICS.md](docs/METRICS.md)                                   | The definition of every figure in reports                         |
+| [docs/audit/](docs/audit/20-POINT-PRODUCTION-AUDIT.md)               | The 20-point production audit: what was fixed and what is open    |
 | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)                   | Security controls, dependency audit, load test, open findings     |
 | [docs/TELEPHONY_TEST_CHECKLIST.md](docs/TELEPHONY_TEST_CHECKLIST.md) | The checks to run with a real Twilio account and real phones      |
 | [docs/FEATURE_TRACEABILITY.md](docs/FEATURE_TRACEABILITY.md)         | Every feature id, its status and its test                         |

@@ -222,6 +222,7 @@ export const timelineEvents = pgTable(
       foreignColumns: [leads.tenantId, leads.id],
     }).onDelete('cascade'),
     index('timeline_events_contact_idx').on(t.tenantId, t.contactId, t.createdAt),
+    index('timeline_events_lead_idx').on(t.tenantId, t.leadId),
     tenantPolicy(),
   ],
 );

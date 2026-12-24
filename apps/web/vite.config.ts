@@ -13,6 +13,22 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: { port: 5173, strictPort: true, proxy },
     preview: { port: 5173, proxy },
-    build: { sourcemap: true, target: 'es2022' },
+    build: {
+      sourcemap: true,
+      target: 'es2022',
+      rollupOptions: {
+        output: {
+          // Libraries change far less often than screens. In files of their own they keep their
+          // names between releases, so a returning visitor downloads only what changed.
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/.test(id))
+              return 'react';
+            if (/[\\/]node_modules[\\/]zod[\\/]/.test(id)) return 'zod';
+            return 'vendor';
+          },
+        },
+      },
+    },
   };
 });

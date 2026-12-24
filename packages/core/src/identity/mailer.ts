@@ -48,7 +48,14 @@ export class SmtpMailer implements Mailer {
     smtpUrl: string,
     private readonly from: string,
   ) {
-    this.transport = createTransport(smtpUrl);
+    // The library waits minutes by default, far longer than the job that sends mail may run. A
+    // send that outlives its job is retried while still in flight, and the mail arrives twice.
+    this.transport = createTransport({
+      url: smtpUrl,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
+    });
   }
   async send(mail: Mail): Promise<void> {
     await this.transport.sendMail({

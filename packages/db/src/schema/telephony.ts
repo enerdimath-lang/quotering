@@ -141,6 +141,9 @@ export const calls = pgTable(
       foreignColumns: [leads.tenantId, leads.id],
     }),
     index('calls_tenant_started_idx').on(t.tenantId, t.startedAt, t.id),
+    // A lead's and a customer's calls, for their pages and for copying a lead to another system.
+    index('calls_lead_idx').on(t.tenantId, t.leadId),
+    index('calls_contact_idx').on(t.tenantId, t.contactId),
     check('calls_status_valid', sql`${t.status} in ('ringing', 'answered', 'missed', 'failed')`),
     tenantPolicy(),
   ],
@@ -195,6 +198,8 @@ export const conversations = pgTable(
       foreignColumns: [leads.tenantId, leads.id],
     }),
     index('conversations_inbox_idx').on(t.tenantId, t.status, t.lastMessageAt, t.id),
+    index('conversations_contact_idx').on(t.tenantId, t.contactId),
+    index('conversations_lead_idx').on(t.tenantId, t.leadId),
     check('conversations_channel_valid', sql`${t.channel} in ('sms', 'whatsapp', 'web_chat')`),
     // A phone thread needs its business number. Website chat has none.
     check(
@@ -292,6 +297,8 @@ export const messages = pgTable(
       .where(sql`${t.providerMessageId} is not null`),
     index('messages_conversation_idx').on(t.tenantId, t.conversationId, t.createdAt),
     index('messages_call_idx').on(t.tenantId, t.callId),
+    // The month's message count, read by the send gate for every message on a limited plan.
+    index('messages_tenant_created_idx').on(t.tenantId, t.createdAt),
     foreignKey({
       name: 'messages_author_fk',
       columns: [t.tenantId, t.authorMembershipId],

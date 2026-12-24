@@ -135,7 +135,9 @@ export function ConversationPage() {
 
   if (!allowed) return <NoAccess />;
   if (detail.isPending) return <LoadingState label="Loading conversation" />;
-  if (detail.isError) {
+  // Only when there is nothing to show. A refresh that fails while the conversation is on screen
+  // must not replace it: the person may be half way through writing a reply.
+  if (!detail.data) {
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <ErrorState
@@ -186,6 +188,11 @@ export function ConversationPage() {
       {conversation.needsReview && conversation.reviewReason ? (
         <Alert tone={conversation.reviewReason === 'safety' ? 'danger' : 'warning'}>
           This conversation needs a person: {REVIEW_REASON_LABELS[conversation.reviewReason]}.
+        </Alert>
+      ) : null}
+      {detail.isError ? (
+        <Alert tone="warning">
+          New messages could not be loaded just now. What you see may be out of date.
         </Alert>
       ) : null}
       {change.isError ? <Alert tone="danger">{errorMessage(change.error)}</Alert> : null}

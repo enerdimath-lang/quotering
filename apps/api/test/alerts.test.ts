@@ -42,7 +42,10 @@ beforeEach(() => {
   t.mailer.sent.length = 0;
 });
 
-let counter = Math.floor(Math.random() * 700000);
+// Business numbers are unique across the whole database, and the test database keeps its rows
+// between runs. Earlier runs started at a random place below 700,000, so this starts above it,
+// from the clock: two runs would have to start 290,000 seconds apart to overlap.
+let counter = 700000 + (Math.floor(Date.now() / 1000) % 290000);
 const newPhone = () => `+1415${String(3000000 + (counter += 1)).padStart(7, '0')}`;
 const send = (method: 'GET' | 'POST' | 'PUT', b: Actor, path: string, body?: unknown) =>
   call(t, method, `/api/v1/t/${b.tenantId}${path}`, { cookie: b.cookie, body });

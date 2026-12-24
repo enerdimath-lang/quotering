@@ -30,7 +30,10 @@ beforeEach(() => {
 });
 
 const SMS_PATH = '/webhooks/twilio/sms';
-let counter = Math.floor(Math.random() * 700000);
+// Business numbers are unique across the whole database, and the test database keeps its rows
+// between runs. Earlier runs started at a random place below 700,000, so this starts above it,
+// from the clock: two runs would have to start 290,000 seconds apart to overlap.
+let counter = 700000 + (Math.floor(Date.now() / 1000) % 290000);
 const newPhone = () => `+1415${String(2000000 + (counter += 1)).padStart(7, '0')}`;
 const newSid = () =>
   `SM${Date.now().toString(16)}${(counter += 1).toString(16)}${Math.random().toString(16).slice(2, 12)}`;

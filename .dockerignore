@@ -1,0 +1,14 @@
+# Keep secrets, local data and build output out of the image and out of the build context.
+.git
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+**/dist
+coverage
+storage
+backups
+docs
+*.log
+*.dump

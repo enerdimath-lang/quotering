@@ -82,6 +82,8 @@ export const appointments = pgTable(
       .on(t.tenantId, t.idempotencyKey)
       .where(sql`${t.idempotencyKey} is not null`),
     index('appointments_calendar_idx').on(t.tenantId, t.startsAt),
+    index('appointments_contact_idx').on(t.tenantId, t.contactId),
+    index('appointments_lead_idx').on(t.tenantId, t.leadId),
     index('appointments_technician_idx').on(t.tenantId, t.technicianMembershipId, t.startsAt),
     index('appointments_sync_idx')
       .on(t.syncStatus)

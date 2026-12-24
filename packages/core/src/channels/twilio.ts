@@ -264,6 +264,12 @@ export function createTwilioSender(options: TwilioSenderOptions): ChannelSender 
       if (response.ok && typeof payload?.sid === 'string') {
         return { providerMessageId: payload.sid };
       }
+      if (response.ok) {
+        // Accepted, but the answer could not be read. Calling it a failure would invite a resend.
+        throw new ChannelError('The provider accepted the message without a readable answer', {
+          outcome: 'unknown',
+        });
+      }
       const code = typeof payload?.code === 'number' ? payload.code : null;
       if (response.status >= 500 || response.status === 429) {
         throw new ChannelError(`The provider answered ${response.status}`, {

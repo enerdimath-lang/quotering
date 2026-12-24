@@ -36,7 +36,10 @@ beforeEach(() => {
   t.stripe.calls.length = 0;
 });
 
-let counter = Math.floor(Math.random() * 700000);
+// Business numbers are unique across the whole database, and the test database keeps its rows
+// between runs. Earlier runs started at a random place below 700,000, so this starts above it,
+// from the clock: two runs would have to start 290,000 seconds apart to overlap.
+let counter = 700000 + (Math.floor(Date.now() / 1000) % 290000);
 const newPhone = () => `+1212${String(4000000 + (counter += 1)).padStart(7, '0')}`;
 const newKey = () => `quote_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 const api = (actor: Actor) => `/api/v1/t/${actor.tenantId}`;

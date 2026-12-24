@@ -78,7 +78,9 @@ export const aiTurnJob = defineJob({
   schema: z.object({ ...tenantJob, conversationId: z.uuid(), messageId: z.uuid() }),
   retryLimit: 2,
   retryDelaySeconds: 15,
-  expireInSeconds: 120,
+  // One turn can call the model several times, 45 seconds each. An attempt the queue gives up
+  // on while it is still running would be started again beside itself.
+  expireInSeconds: 300,
 });
 
 /** Sends one reminder when a customer went quiet after the assistant's question. */
@@ -173,7 +175,8 @@ export const evidenceAnalyseJob = defineJob({
   schema: z.object({ ...tenantJob, evidenceId: z.uuid() }),
   retryLimit: 3,
   retryDelaySeconds: 60,
-  expireInSeconds: 120,
+  // Fetching the file and two model calls can outlast two minutes.
+  expireInSeconds: 300,
 });
 
 /** Housekeeping: removes files older than each business keeps them. Scheduled daily. */

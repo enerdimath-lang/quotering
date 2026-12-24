@@ -38,7 +38,10 @@ const PATHS = {
 
 const SCREEN = '/webhooks/twilio/voice/screen';
 
-let counter = Math.floor(Math.random() * 700000);
+// Business numbers are unique across the whole database, and the test database keeps its rows
+// between runs. Earlier runs started at a random place below 700,000, so this starts above it,
+// from the clock: two runs would have to start 290,000 seconds apart to overlap.
+let counter = 700000 + (Math.floor(Date.now() / 1000) % 290000);
 /** A different valid US number each time. */
 const newPhone = () => `+1628${String(2000000 + (counter += 1)).padStart(7, '0')}`;
 const newSid = (prefix: string) =>

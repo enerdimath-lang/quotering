@@ -186,6 +186,8 @@ export const webhookDeliveries = pgTable(
     // One delivery per event and address, however often the event is handed on.
     unique('webhook_deliveries_once').on(t.endpointId, t.eventId),
     index('webhook_deliveries_endpoint_idx').on(t.tenantId, t.endpointId, t.createdAt),
+    // Removing an old event removes its deliveries; without this each removal reads them all.
+    index('webhook_deliveries_event_idx').on(t.tenantId, t.eventId),
     foreignKey({
       name: 'webhook_deliveries_endpoint_fk',
       columns: [t.tenantId, t.endpointId],

@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { and, eq, isNull, lt, newId, schema } from '@quotering/db';
+import { and, eq, isNull, lt, ne, newId, schema } from '@quotering/db';
 import { badRequest, ruleViolation, unauthenticated } from '../errors';
 import { decryptSecret, encryptSecret } from '../scheduling/calendar';
 import { recordAudit } from './audit';
@@ -122,6 +122,8 @@ export async function enableMfa(
   deps: MfaDeps,
   user: { id: string },
   code: string,
+  /** The session doing this. Every other session of the person is ended. */
+  currentSessionId?: string,
 ): Promise<{ recoveryCodes: string[] }> {
   const key = requireKey(deps);
   const now = clock(deps);
@@ -153,6 +155,15 @@ export async function enableMfa(
         createdAt: now,
       })),
     );
+    // Someone turning this on may be doing so because another device is signed in as them. A
+    // session opened with the password alone must not outlive the second step.
+    await tx
+      .delete(schema.sessions)
+      .where(
+        currentSessionId
+          ? and(eq(schema.sessions.userId, user.id), ne(schema.sessions.id, currentSessionId))
+          : eq(schema.sessions.userId, user.id),
+      );
     await recordAudit(tx, { actorUserId: user.id, action: 'auth.mfa_enabled' });
     return { recoveryCodes: codes };
   });

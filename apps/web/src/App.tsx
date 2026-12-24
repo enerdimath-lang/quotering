@@ -146,6 +146,7 @@ const UploadPage = lazy(() =>
 const ChatPage = lazy(() =>
   import('./pages/public/ChatPage').then((m) => ({ default: m.ChatPage })),
 );
+const DemoPage = lazy(() => import('./pages/demo/DemoPage').then((m) => ({ default: m.DemoPage })));
 const RequestPage = lazy(() =>
   import('./pages/public/RequestPage').then((m) => ({ default: m.RequestPage })),
 );
@@ -162,6 +163,16 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
           <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="invite" element={<InvitePage />} />
         </Route>
+
+        {/* A sandbox with sample data. No account is needed and no API is called. */}
+        <Route
+          path="demo"
+          element={
+            <Suspense fallback={<LoadingState label="Loading" />}>
+              <DemoPage />
+            </Suspense>
+          }
+        />
 
         {/* The public request form of a business. No account is needed. */}
         <Route

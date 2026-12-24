@@ -26,6 +26,17 @@ These exist in the database and API (`aiSettingsSchema` in `packages/shared/src/
   (`apps/api/src/plugins/throttle.ts`, `@fastify/rate-limit`). A PostgreSQL table or Redis behind the same interface.
 - **S3 for uploads** is built (`FILE_STORAGE=s3`) but verified against published signing examples only.
 
+## From the 2026-12-24 audit
+
+Open findings, with why each waits, are in [audit/20-POINT-PRODUCTION-AUDIT.md](audit/20-POINT-PRODUCTION-AUDIT.md).
+In the order they would hurt:
+
+- Campaign sending runs inside one web request; move it to a job. The worker sends about one text every two seconds.
+- Google Calendar entries need an id of our own, so a retry cannot create a second one.
+- Uploads are held whole in memory with no limit on how many at once.
+- The payments list filters after taking 100 rows, and runs a query per row.
+- No limit on idle transactions, because two paths call file storage inside one.
+
 ## Operations
 
 - A rotation tool for `CREDENTIALS_ENCRYPTION_KEY`. Stored values carry no key id, so rotation means decrypting

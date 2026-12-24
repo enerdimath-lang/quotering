@@ -2,6 +2,7 @@ import { sql, type Tx } from '@quotering/db';
 import { fromDrizzle, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
 import type { Logger } from './logger';
+import { withoutBoundValues } from './redact';
 
 /** Schema that holds the queue tables. Separate from application data. */
 export const JOB_SCHEMA = 'pgboss';
@@ -242,7 +243,8 @@ export class JobQueue {
               },
               'Job attempt failed',
             );
-            throw error;
+            // The queue stores what is thrown with the failed job.
+            throw withoutBoundValues(error);
           }
         }
       },
