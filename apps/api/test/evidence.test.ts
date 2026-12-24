@@ -30,8 +30,11 @@ beforeEach(() => {
   t.pendingJobs.length = 0;
 });
 
-let counter = Math.floor(Math.random() * 700000);
-const newPhone = () => `+1212${String(2000000 + (counter += 1)).padStart(7, '0')}`;
+// Business numbers are unique across the whole database, and the test database keeps its rows
+// between runs. So each test file has a number range of its own, and starts from the clock
+// instead of a random place: two runs would have to start 700,000 seconds apart to overlap.
+let counter = Math.floor(Date.now() / 1000) % 700000;
+const newPhone = () => `+1646${String(2000000 + (counter += 1)).padStart(7, '0')}`;
 
 // Files that are only their headers, with random bytes after so no two are the same file.
 const be32 = (value: number) => [
