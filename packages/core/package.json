@@ -14,7 +14,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@quotering/db": "*",
     "@quotering/shared": "*",
-    "nodemailer": "^10.6.5",
+    "nodemailer": "^11.4.1",
     "pg-boss": "^12.41.0",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
